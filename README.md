@@ -73,6 +73,20 @@ from.
   `security/adb_keys` (not tracked). Public builds must not.
 - The bootloader is unlocked through an exploit, not fastboot; see the installer for flashing.
 
+## Credits
+
+- The [Evolution X](https://github.com/Evolution-X) and [LineageOS](https://github.com/LineageOS)
+  teams, whose trees and build system this device tree targets.
+- [LineageOS/android_device_oneplus_sm8750-common](https://github.com/LineageOS/android_device_oneplus_sm8750-common)
+  — the officially-supported SM8750 tree every board value here was cross-checked against during
+  bring-up (see `BRINGUP_NOTES.md`).
+- reminon, for the original NX789J recovery tree the `twrp/` subtree builds on.
+- [KernelSU-Next](https://github.com/KernelSU-Next/KernelSU-Next) and SUSFS, in the prebuilt kernel.
+- @SYXZ (某贼), for the ZTE Family Toolbox and the bootloader unlock the device depends on.
+- ZTE/nubia and Qualcomm, for the stock RedMagicOS 11.0.4 base, blobs and firmware.
+
+If something here came from your work and is credited wrong or missing, please open an issue.
+
 ## License
 
 Apache-2.0 (see [LICENSE](LICENSE)), except the stock binaries in `prebuilts/` and
