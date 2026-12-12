@@ -1,8 +1,86 @@
+diff --git a/services/surfaceflinger/CompositionEngine/include/compositionengine/CompositionRefreshArgs.h b/services/surfaceflinger/CompositionEngine/include/compositionengine/CompositionRefreshArgs.h
+index 27f791f..63586fd 100644
+--- a/services/surfaceflinger/CompositionEngine/include/compositionengine/CompositionRefreshArgs.h
++++ b/services/surfaceflinger/CompositionEngine/include/compositionengine/CompositionRefreshArgs.h
+@@ -19,6 +19,7 @@
+ #include <chrono>
+ #include <optional>
+ #include <unordered_set>
++#include <utility>
+ #include <vector>
+ #include "utils/Timers.h"
+ 
+@@ -67,6 +68,13 @@ struct CompositionRefreshArgs {
+     // Forces a color mode on the outputs being refreshed
+     ui::ColorMode forceOutputColorMode{ui::ColorMode::NATIVE};
+ 
++    // nx789j: displays whose panel runs (or is switching to) a low refresh rate, and the vendor
++    // render intents to use there by display brightness: {max nits, intent}, ascending. The
++    // panel's gamma differs per refresh rate; these intents carry a gamma table that makes
++    // 60 Hz look like 144 Hz. Empty = feature off (persist.sys.nx.lowfps_intents unset).
++    std::vector<DisplayId> nxLowRefreshDisplays;
++    std::vector<std::pair<float, ui::RenderIntent>> nxLowRefreshIntents;
++
+     // Used to correctly apply an inverse-display buffer transform if applicable
+     ui::Transform::RotationFlags internalDisplayRotationFlags{ui::Transform::ROT_0};
+ 
+diff --git a/services/surfaceflinger/CompositionEngine/src/Output.cpp b/services/surfaceflinger/CompositionEngine/src/Output.cpp
+index f69188b..a352c59 100644
+--- a/services/surfaceflinger/CompositionEngine/src/Output.cpp
++++ b/services/surfaceflinger/CompositionEngine/src/Output.cpp
+@@ -15,6 +15,7 @@
+  */
+ 
+ #include <SurfaceFlingerProperties.sysprop.h>
++#include <algorithm>
+ #include <android-base/stringprintf.h>
+ #include <common/FlagManager.h>
+ #include <common/trace.h>
+@@ -1149,6 +1150,31 @@ compositionengine::Output::ColorProfile Output::pickColorProfile(
+             break;
+     }
+ 
++    // nx789j: low refresh rate -> the vendor intent for the current brightness (see
++    // CompositionRefreshArgs::nxLowRefreshIntents). Only for plain SDR, managed colour.
++    if (intent == ui::RenderIntent::COLORIMETRIC && !isHdr &&
++        refreshArgs.outputColorSetting == OutputColorSetting::kManaged &&
++        refreshArgs.forceOutputColorMode == ui::ColorMode::NATIVE &&
++        !refreshArgs.nxLowRefreshIntents.empty()) {
++        const auto id = getDisplayId();
++        if (id &&
++            std::find(refreshArgs.nxLowRefreshDisplays.begin(),
++                      refreshArgs.nxLowRefreshDisplays.end(),
++                      *id) != refreshArgs.nxLowRefreshDisplays.end()) {
++            const float nits = getState().displayBrightnessNits;
++            if (nits >= 0.f) {
++                for (const auto& [maxNits, vendorIntent] : refreshArgs.nxLowRefreshIntents) {
++                    if (nits <= maxNits) {
++                        if (mDisplayColorProfile->hasRenderIntent(vendorIntent)) {
++                            intent = vendorIntent;
++                        }
++                        break;
++                    }
++                }
++            }
++        }
++    }
++
+     ui::ColorMode outMode;
+     ui::Dataspace outDataSpace;
+     ui::RenderIntent outRenderIntent;
 diff --git a/services/surfaceflinger/SurfaceFlinger.cpp b/services/surfaceflinger/SurfaceFlinger.cpp
-index 502355f..a96d82a 100644
+index e1b4943..e03394a 100644
 --- a/services/surfaceflinger/SurfaceFlinger.cpp
 +++ b/services/surfaceflinger/SurfaceFlinger.cpp
-@@ -104,6 +104,9 @@
+@@ -27,6 +27,7 @@
+ 
+ #include <aidl/android/hardware/power/Boost.h>
+ #include <android-base/logging.h>
++#include <android-base/parsedouble.h>
+ #include <android-base/parseint.h>
+ #include <android-base/properties.h>
+ #include <android-base/stringprintf.h>
+@@ -105,6 +106,9 @@
  #include <ui/OutputType.h>
  #include <ui/PixelFormat.h>
  #include <ui/StaticDisplayInfo.h>
@@ -12,16 +90,23 @@ index 502355f..a96d82a 100644
  #include <unistd.h>
  #include <utils/StopWatch.h>
  #include <utils/String16.h>
-@@ -3131,6 +3134,80 @@ std::future<void> SurfaceFlinger::offloadGpuCompositedDisplays(
+@@ -1611,6 +1615,10 @@ bool SurfaceFlinger::finalizeDisplayModeChange(PhysicalDisplayId displayId) {
+         onNewPacesetterDisplay();
+     }
+ 
++    // nx789j: the colour mode depends on the refresh rate (nxFillLowRefreshArgs); recompose so
++    // a static screen picks it up right away.
++    scheduleComposite(FrameHint::kNone);
++
+     if (!FlagManager::getInstance().modeset_state_machine()) {
+         mScheduler->updatePhaseConfiguration(displayId, pendingMode.fps);
+ 
+@@ -3372,6 +3380,101 @@ std::future<void> SurfaceFlinger::offloadGpuCompositedDisplays(
      return offloadedCompositionFuture;
  }
  
 +// Frame-synchronised global HBM for optical under-display fingerprint sensors whose
 +// panel can only boost the WHOLE screen (e.g. nubia NX789J, /proc/driver/lcd_hbm).
-+// A device UDFPS app shows a full-screen dimming mask window and a sensor circle
-+// window; stock ZTE SurfaceFlinger special-cases the equivalent layers. Doing the
-+// HBM switch here, around the present of the frame that shows/hides the circle,
-+// keeps the brightness jump hidden behind the mask - an app cannot time it.
 +// Enabled only when ro.surface_flinger.udfps_hbm_node names the HBM control node.
 +static int udfpsHbmWanted(const std::vector<std::pair<Layer*, LayerFE*>>& layers) {
 +    static const std::string node =
@@ -47,15 +132,7 @@ index 502355f..a96d82a 100644
 +    requested = wanted;
 +    static std::atomic<uint64_t> sequence{0};
 +    const uint64_t mySequence = ++sequence;
-+    // present() only hands the frame to HWC; a command-mode panel scans it out at
-+    // its next refresh, while the HBM command takes effect at once. Wait for the
-+    // frame's present fence so HBM follows the mask on screen, not ahead of it.
 +    std::thread([wanted, presentFence = std::move(presentFence), mySequence]() {
-+        // Tunables, separately for switching on and off:
-+        //   debug.sf.udfps_hbm_{on,off}_fence    1 = wait for the present fence first
-+        //   debug.sf.udfps_hbm_{on,off}_delay_ms extra delay after that
-+        // Waiting for the fence on "on" can leave the mask up a moment before HBM
-+        // lands (a dim frame); not waiting can let HBM land first (a bright frame).
 +        const std::string dir = wanted ? "on" : "off";
 +        const bool useFence =
 +                base::GetBoolProperty("debug.sf.udfps_hbm_" + dir + "_fence", wanted != 0);
@@ -90,23 +167,77 @@ index 502355f..a96d82a 100644
 +    }).detach();
 +}
 +
++// nx789j: persist.sys.nx.lowfps_intents = "<maxNits>:<intent>,..." (ascending nits), e.g.
++// "20:300,40:301,90:302,170:303,100000:304".
++void SurfaceFlinger::nxFillLowRefreshArgs(compositionengine::CompositionRefreshArgs& refreshArgs) {
++    static base::CachedProperty sProp("persist.sys.nx.lowfps_intents");
++    static std::vector<std::pair<float, ui::RenderIntent>> sBands;
++    bool changed = false;
++    const char* value = sProp.Get(&changed);
++    if (changed) {
++        sBands.clear();
++        for (const auto& item : base::Split(value ? value : "", ",")) {
++            const auto kv = base::Split(item, ":");
++            float nits = 0.f;
++            int intent = 0;
++            if (kv.size() == 2 && base::ParseFloat(kv[0], &nits) && base::ParseInt(kv[1], &intent) &&
++                intent >= 256) {
++                sBands.emplace_back(nits, static_cast<ui::RenderIntent>(intent));
++            }
++        }
++        ALOGI("nx lowfps intents: %zu band(s) from \"%s\"", sBands.size(), value ? value : "");
++    }
++    if (sBands.empty()) return;
++    refreshArgs.nxLowRefreshIntents = sBands;
++    for (const auto& [_, display] : FTL_FAKE_GUARD(mStateLock, mDisplays)) {
++        if (display->isVirtual()) continue;
++        const auto id = display->getPhysicalId();
++        float hz = mDisplayModeController.getActiveMode(id).modePtr->getVsyncRate().getValue();
++        if (const auto pending = mDisplayModeController.getPendingMode(id)) {
++            hz = pending->mode.modePtr->getVsyncRate().getValue();
++        }
++        if (hz > 0.f && hz < 75.f) refreshArgs.nxLowRefreshDisplays.push_back(display->getId());
++    }
++}
++
  CompositeResultsPerDisplay SurfaceFlinger::composite(
          PhysicalDisplayId pacesetterId, const scheduler::FrameTargeters& frameTargeters) {
      SFTRACE_ASYNC_FOR_TRACK_BEGIN(WorkloadTracer::TRACK_NAME, "Composition",
-@@ -3191,6 +3268,7 @@ CompositeResultsPerDisplay SurfaceFlinger::composite(
-     const auto layers = addLayerSnapshotsToCompositionArgs(mainThreadRefreshArgs, kCursorOnly);
+@@ -3401,6 +3504,7 @@ CompositeResultsPerDisplay SurfaceFlinger::composite(
+     refreshArgs.bufferIdsToUncache = std::move(mBufferIdsToUncache);
+     refreshArgs.outputColorSetting = mDisplayColorSetting;
+     refreshArgs.forceOutputColorMode = mForceColorMode;
++    nxFillLowRefreshArgs(refreshArgs);
  
-     prepareLayersForComposition(mainThreadRefreshArgs, kCursorOnly, layers);
+     refreshArgs.updatingOutputGeometryThisFrame = mVisibleRegionsDirty;
+     refreshArgs.updatingGeometryThisFrame = mGeometryDirty.exchange(false) ||
+@@ -3436,6 +3540,7 @@ CompositeResultsPerDisplay SurfaceFlinger::composite(
+             ? copyMergedSnapshots(refreshArgs)
+             : addLayerSnapshotsToCompositionArgs(refreshArgs, kCursorOnly);
+     prepareLayersForComposition(refreshArgs, kCursorOnly, layers);
 +    const int udfpsHbm = udfpsHbmWanted(layers);
  
      for (auto& [layer, layerFE] : layers) {
          validateForReadback(layerFE);
-@@ -3247,6 +3325,8 @@ CompositeResultsPerDisplay SurfaceFlinger::composite(
+@@ -3491,6 +3596,8 @@ CompositeResultsPerDisplay SurfaceFlinger::composite(
      }
  
-     mCompositionEngine->present(mainThreadRefreshArgs);
+     mCompositionEngine->present(refreshArgs);
 +    // After present, gated on this frame's present fence (see applyUdfpsHbm).
 +    applyUdfpsHbm(udfpsHbm, getHwComposer().getPresentFence(pacesetterId));
  
-     finalizeReadback(mainThreadRefreshArgs.outputs);
+     finalizeReadback(refreshArgs.outputs);
  
+diff --git a/services/surfaceflinger/SurfaceFlinger.h b/services/surfaceflinger/SurfaceFlinger.h
+index 7784b18..39e00fd 100644
+--- a/services/surfaceflinger/SurfaceFlinger.h
++++ b/services/surfaceflinger/SurfaceFlinger.h
+@@ -680,6 +680,8 @@ private:
+     void configure() override REQUIRES(kMainThreadContext);
+     bool commit(PhysicalDisplayId pacesetterId, const scheduler::FrameTargets&) override
+             REQUIRES(kMainThreadContext);
++    void nxFillLowRefreshArgs(compositionengine::CompositionRefreshArgs&)
++            REQUIRES(kMainThreadContext);
+     CompositeResultsPerDisplay composite(PhysicalDisplayId pacesetterId,
+                                          const scheduler::FrameTargeters&) override
+             REQUIRES(kMainThreadContext);

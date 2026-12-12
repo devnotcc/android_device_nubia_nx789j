@@ -1,0 +1,14 @@
+# nx789j: display calibration with extra colour modes for low refresh rates.
+# The panel's gamma differs per refresh rate (dark greys ~10-25 % darker at 60 Hz than at
+# 144 Hz). The modified QDCM calibration adds vendor render intents 300-304 (= the stock
+# "native" mode + a gamma table that makes 60 Hz look like 144 Hz, one per brightness band);
+# SurfaceFlinger (patch 0002, persist.sys.nx.lowfps_intents) selects them at < 75 Hz.
+# The stock vendor/odm images are used unchanged, so the file goes to /data/vendor/display,
+# which the QDCM parser checks before /vendor. Without it nothing changes (SurfaceFlinger
+# only uses intents the composer offers).
+on post-fs-data
+    mkdir /data/vendor/display 0777 system graphics
+    copy /system_ext/etc/display/qdcm_calib_data_BF237_RM692H5_6P8_DEV0_DSC_CMD.json /data/vendor/display/qdcm_calib_data_BF237_RM692H5_6P8_DEV0_DSC_CMD.json
+    chown system graphics /data/vendor/display/qdcm_calib_data_BF237_RM692H5_6P8_DEV0_DSC_CMD.json
+    chmod 0644 /data/vendor/display/qdcm_calib_data_BF237_RM692H5_6P8_DEV0_DSC_CMD.json
+    restorecon /data/vendor/display/qdcm_calib_data_BF237_RM692H5_6P8_DEV0_DSC_CMD.json

@@ -90,9 +90,13 @@
          slider 60% = BrightnessUtils.convertGammaToLinear(0.6)
          = (exp((0.6 - 0.55991073) / 0.17883277) + 0.28466892) / 12 = 0.1280 -> 34.
          (2026-10-19: 21 = slider 50%, user still saw the shift just above it, 10-23.
-         Earlier 160 = slider ~88% pinned 144 Hz almost always.) -->
+         Earlier 160 = slider ~88% pinned 144 Hz almost always.)
+         2026-11-12: lowered to 9 = slider 30% (convertGammaToLinear(0.3) = 0.36/12 = 0.030 -> 9):
+         since SurfaceFlinger patch 0002 switches to gamma-corrected colour modes at 60 Hz, the
+         shift is gone (user-confirmed); below ~4 nits it stays locked as the tables were measured
+         from 12 nits up. -->
     <integer-array name="config_brightnessThresholdsOfPeakRefreshRate">
-        <item>34</item>
+        <item>9</item>
     </integer-array>
     <integer-array name="config_ambientThresholdsOfPeakRefreshRate">
         <item>-1</item>

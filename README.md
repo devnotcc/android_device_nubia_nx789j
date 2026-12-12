@@ -5,7 +5,7 @@
 | Device | nubia REDMAGIC 10 Pro, NX789J (Global/EEA) |
 | SoC | Qualcomm SM8750 (Snapdragon 8 Elite), board `sun` |
 | Stock base | RedMagicOS 11.0.4 (vendor AQ3A.240812.002) |
-| ROMs | Evolution X 16 (`bka`), LineageOS 23.2 |
+| ROMs | Evolution X 17 (`cnb`), LineageOS 24.0 |
 | Kernel | prebuilt GKI 6.6.92 + KernelSU-Next + SUSFS, source: [android_kernel_nubia_nx789j](https://github.com/devnotcc/android_kernel_nubia_nx789j) |
 | Blobs | [android_vendor_nubia_nx789j](https://github.com/devnotcc/android_vendor_nubia_nx789j) |
 | Installer | [nx789j-installer](https://github.com/devnotcc/nx789j-installer) (prebuilt builds) |
@@ -13,9 +13,9 @@
 ## Building Evolution X
 
 ```bash
-repo init -u https://github.com/Evolution-X/manifest -b bka --git-lfs
+repo init -u https://github.com/Evolution-X/manifest -b cnb --git-lfs
 # for the exact revisions of the published build:
-curl -o .repo/manifests/pinned.xml https://raw.githubusercontent.com/devnotcc/android_device_nubia_nx789j/bka/patches/evox/evox-manifest-pinned.xml
+curl -o .repo/manifests/pinned.xml https://raw.githubusercontent.com/devnotcc/android_device_nubia_nx789j/cnb/patches/evox/evox-manifest-pinned.xml
 repo init -m pinned.xml
 repo sync -c -j8
 git clone https://github.com/devnotcc/android_device_nubia_nx789j device/nubia/nx789j
@@ -44,7 +44,7 @@ Then:
 
 ```bash
 . build/envsetup.sh
-lunch lineage_nx789j-bp4a-user
+lunch lineage_nx789j-cp2a-user
 m evolution
 ```
 

@@ -90,3 +90,6 @@ telephony.active_modems.max_count=2
 # BT offload reconfig, ...) go through IHalAdapterVendorExtension, served by
 # qtiaudiohalvendorextn. Without both, VoLTE calls connect with no audio either way.
 ro.audio.ihaladaptervendorextension_enabled=true
+
+# Low refresh rate colour correction: <maxNits>:<vendor render intent>, see display/init.nx789j.display.rc
+persist.sys.nx.lowfps_intents=20:300,40:301,90:302,170:303,100000:304

@@ -301,3 +301,6 @@ TARGET_FS_CONFIG_GEN += $(DEVICE_PATH)/config.fs
 
 # Inherit the proprietary blobs
 $(call inherit-product-if-exists, vendor/nubia/nx789j/nx789j-vendor.mk)
+
+# Display: calibration with 60 Hz colour modes (display/init.nx789j.display.rc, SurfaceFlinger patch 0002)
+PRODUCT_COPY_FILES +=     $(DEVICE_PATH)/display/qdcm_calib_data_BF237_RM692H5_6P8_DEV0_DSC_CMD.json:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/display/qdcm_calib_data_BF237_RM692H5_6P8_DEV0_DSC_CMD.json     $(DEVICE_PATH)/display/init.nx789j.display.rc:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/init/init.nx789j.display.rc

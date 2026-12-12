@@ -1,229 +1,5 @@
-diff --git a/core/java/com/zte/feature/Feature.java b/core/java/com/zte/feature/Feature.java
-new file mode 100755
-index 000000000..bfef75528
---- /dev/null
-+++ b/core/java/com/zte/feature/Feature.java
-@@ -0,0 +1,71 @@
-+/*
-+ * SPDX-FileCopyrightText: The LineageOS Project
-+ * SPDX-License-Identifier: Apache-2.0
-+ */
-+
-+package com.zte.feature;
-+
-+import android.os.SystemProperties;
-+import android.text.TextUtils;
-+
-+import java.util.Locale;
-+
-+/**
-+ * Minimal stand-in for the ZTE framework feature switch (com.zte.feature.Feature in the stock
-+ * NX789J framework.jar). nubia apps such as the stock camera look it up by reflection, with keys
-+ * that are the feature property names ("ro.vendor.feature.camera_under_screen_sensor") or short
-+ * ZTE names ("ZTE_FEATURE_..."). Stock serves them from a cache filled by system_server; here they
-+ * are read straight from the properties the stock vendor/odm images already set. Without the
-+ * class every feature reads as off - for the camera that means, among others, no under-display
-+ * camera mask.
-+ *
-+ * @hide
-+ */
-+public final class Feature {
-+    private static final String PREFIX = "ro.vendor.feature.";
-+
-+    private Feature() {}
-+
-+    private static String lookup(String key) {
-+        if (TextUtils.isEmpty(key)) return "";
-+        String k = key.toLowerCase(Locale.ENGLISH);
-+        String v = SystemProperties.get(k, "");
-+        if (v.isEmpty() && !k.startsWith(PREFIX)) v = SystemProperties.get(PREFIX + k, "");
-+        return v;
-+    }
-+
-+    public static String get(String key) {
-+        return lookup(key);
-+    }
-+
-+    public static String get(String key, String def) {
-+        String v = lookup(key);
-+        return v.isEmpty() ? def : v;
-+    }
-+
-+    public static boolean getBoolean(String key, boolean def) {
-+        String v = lookup(key);
-+        if (v.isEmpty()) return def;
-+        if ("1".equals(v) || "true".equalsIgnoreCase(v) || "y".equalsIgnoreCase(v)
-+                || "yes".equalsIgnoreCase(v) || "on".equalsIgnoreCase(v)) return true;
-+        if ("0".equals(v) || "false".equalsIgnoreCase(v) || "n".equalsIgnoreCase(v)
-+                || "no".equalsIgnoreCase(v) || "off".equalsIgnoreCase(v)) return false;
-+        return def;
-+    }
-+
-+    public static int getInt(String key, int def) {
-+        try {
-+            return Integer.decode(lookup(key));
-+        } catch (NumberFormatException e) {
-+            return def;
-+        }
-+    }
-+
-+    public static long getLong(String key, long def) {
-+        try {
-+            return Long.decode(lookup(key));
-+        } catch (NumberFormatException e) {
-+            return def;
-+        }
-+    }
-+}
-diff --git a/media/java/android/media/audiofx/DtsAudio.java b/media/java/android/media/audiofx/DtsAudio.java
-new file mode 100755
-index 000000000..0a459a6b1
---- /dev/null
-+++ b/media/java/android/media/audiofx/DtsAudio.java
-@@ -0,0 +1,141 @@
-+/*
-+ * SPDX-FileCopyrightText: The LineageOS Project
-+ * SPDX-License-Identifier: Apache-2.0
-+ */
-+
-+package android.media.audiofx;
-+
-+import android.app.ActivityThread;
-+import android.app.Application;
-+import android.media.AudioDeviceCallback;
-+import android.media.AudioDeviceInfo;
-+import android.media.AudioManager;
-+import android.os.Handler;
-+import android.os.Looper;
-+import android.util.Log;
-+
-+import java.util.UUID;
-+
-+/**
-+ * Thin AudioEffect wrapper used by the nubia/ZTE DTS:X Ultra app (com.dts.dtsxultra), which
-+ * looks this class up by reflection. Same shape as the class in the stock NX789J framework:
-+ * it only exposes the AudioEffect constructor and raw parameter calls.
-+ *
-+ * @hide
-+ */
-+public class DtsAudio extends AudioEffect {
-+    private static final String TAG = DtsAudio.class.getSimpleName();
-+
-+    // The app asks for audio session -22, which only nubia's modified AudioFlinger accepts (its
-+    // DTS hook runs in the mixer). AOSP AudioFlinger rejects it ("invalid sessionId"), so map it
-+    // to the global output mix, where the vendor "DTS Audio" effect (libdtsaudioaidl) runs.
-+    private static final int NUBIA_DTS_SESSION = -22;
-+    private static final int OUTPUT_MIX_SESSION = 0;
-+
-+    private AudioManager mAudioManager;
-+    private AudioDeviceCallback mDeviceCallback;
-+
-+    public DtsAudio(UUID type, UUID uuid, int priority, int audioSession) {
-+        super(type, uuid, priority,
-+                audioSession == NUBIA_DTS_SESSION ? OUTPUT_MIX_SESSION
-+                        : audioSession);
-+        if (audioSession == NUBIA_DTS_SESSION) {
-+            startRouteTracking();
-+        }
-+    }
-+
-+    /**
-+     * nubia's AudioFlinger runs its session -22 hook by itself and only for the routes DTS is
-+     * tuned for; the app never calls setEnabled(), it only switches DTS with its own parameter.
-+     * On the output mix the effect must be enabled or AudioFlinger never feeds it audio (quiet
-+     * speakers), but the global music effect follows music to every output, and its speaker
-+     * tuning ruins Bluetooth audio (no bass). The app marks Bluetooth as a route DTS must not
-+     * process (disable_route_bluetooth) but cannot see the route on this ROM. So: enabled
-+     * unless a Bluetooth audio output is connected (speaker, wired and USB stay processed).
-+     */
-+    private void startRouteTracking() {
-+        Application app = ActivityThread.currentApplication();
-+        mAudioManager = app != null ? app.getSystemService(AudioManager.class) : null;
-+        if (mAudioManager == null) {
-+            Log.w(TAG, "no AudioManager; DTS stays enabled on every route");
-+            super.setEnabled(true);
-+            return;
-+        }
-+        mDeviceCallback = new AudioDeviceCallback() {
-+            @Override
-+            public void onAudioDevicesAdded(AudioDeviceInfo[] added) {
-+                updateEnabled();
-+            }
-+
-+            @Override
-+            public void onAudioDevicesRemoved(AudioDeviceInfo[] removed) {
-+                updateEnabled();
-+            }
-+        };
-+        // the callback fires once at registration with the devices already connected
-+        mAudioManager.registerAudioDeviceCallback(mDeviceCallback, new Handler(Looper.getMainLooper()));
-+        updateEnabled();
-+    }
-+
-+    private static boolean isBluetoothOutput(int type) {
-+        switch (type) {
-+            case AudioDeviceInfo.TYPE_BLUETOOTH_A2DP:
-+            case AudioDeviceInfo.TYPE_BLUETOOTH_SCO:
-+            case AudioDeviceInfo.TYPE_BLE_HEADSET:
-+            case AudioDeviceInfo.TYPE_BLE_SPEAKER:
-+            case AudioDeviceInfo.TYPE_BLE_BROADCAST:
-+            case AudioDeviceInfo.TYPE_HEARING_AID:
-+                return true;
-+            default:
-+                return false;
-+        }
-+    }
-+
-+    private void updateEnabled() {
-+        if (mAudioManager == null) return;
-+        boolean bluetooth = false;
-+        for (AudioDeviceInfo d : mAudioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
-+            if (isBluetoothOutput(d.getType())) {
-+                bluetooth = true;
-+                break;
-+            }
-+        }
-+        try {
-+            if (hasControl() && getEnabled() == bluetooth) {
-+                super.setEnabled(!bluetooth);
-+                Log.i(TAG, bluetooth ? "Bluetooth audio connected: DTS off" : "no Bluetooth audio: DTS on");
-+            }
-+        } catch (IllegalStateException e) {
-+            // released meanwhile
-+        }
-+    }
-+
-+    @Override
-+    public void release() {
-+        if (mAudioManager != null && mDeviceCallback != null) {
-+            mAudioManager.unregisterAudioDeviceCallback(mDeviceCallback);
-+            mDeviceCallback = null;
-+        }
-+        super.release();
-+    }
-+
-+    @Override
-+    public int setEnabled(boolean enabled) {
-+        return super.setEnabled(enabled);
-+    }
-+
-+    @Override
-+    public boolean getEnabled() {
-+        return super.getEnabled();
-+    }
-+
-+    @Override
-+    public int setParameter(byte[] param, byte[] value) {
-+        return super.setParameter(param, value);
-+    }
-+
-+    @Override
-+    public int getParameter(byte[] param, byte[] value) {
-+        return super.getParameter(param, value);
-+    }
-+}
 diff --git a/packages/SystemUI/src/com/android/systemui/biometrics/domain/interactor/UdfpsOverlayInteractor.kt b/packages/SystemUI/src/com/android/systemui/biometrics/domain/interactor/UdfpsOverlayInteractor.kt
-index 13bc6b231..5ed51a368 100644
+index 3d7170daa..1318e48dd 100644
 --- a/packages/SystemUI/src/com/android/systemui/biometrics/domain/interactor/UdfpsOverlayInteractor.kt
 +++ b/packages/SystemUI/src/com/android/systemui/biometrics/domain/interactor/UdfpsOverlayInteractor.kt
 @@ -17,6 +17,8 @@
@@ -265,15 +41,17 @@ index 13bc6b231..5ed51a368 100644
  
      private var _shouldHandleTouches = MutableStateFlow(true)
 diff --git a/packages/SystemUI/src/com/android/systemui/doze/DozeUi.java b/packages/SystemUI/src/com/android/systemui/doze/DozeUi.java
-index 91c6df3a1..1ee0c17d5 100644
+index a3e351bfb..3d99509f8 100644
 --- a/packages/SystemUI/src/com/android/systemui/doze/DozeUi.java
 +++ b/packages/SystemUI/src/com/android/systemui/doze/DozeUi.java
-@@ -17,20 +17,27 @@
+@@ -17,16 +17,22 @@
  package com.android.systemui.doze;
  
  import static com.android.systemui.doze.DozeMachine.State.DOZE;
 +import static com.android.systemui.doze.DozeMachine.State.DOZE_AOD;
  import static com.android.systemui.doze.DozeMachine.State.DOZE_AOD_PAUSED;
+ import static com.android.systemui.doze.DozeMachine.State.DOZE_SUSPEND_TRIGGERS;
+ import static com.android.systemui.doze.DozeMachine.State.FINISH;
  
  import android.app.AlarmManager;
 +import android.content.BroadcastReceiver;
@@ -288,7 +66,8 @@ index 91c6df3a1..1ee0c17d5 100644
 +import android.view.Display;
  
  import androidx.annotation.AnyThread;
- 
+ import androidx.annotation.VisibleForTesting;
+@@ -34,6 +40,7 @@ import androidx.annotation.VisibleForTesting;
  import com.android.systemui.dagger.qualifiers.Background;
  import com.android.systemui.dagger.qualifiers.Main;
  import com.android.systemui.doze.dagger.DozeScope;
@@ -296,7 +75,7 @@ index 91c6df3a1..1ee0c17d5 100644
  import com.android.systemui.statusbar.phone.DozeParameters;
  import com.android.systemui.util.AlarmTimeout;
  import com.android.systemui.util.concurrency.DelayableExecutor;
-@@ -46,6 +53,9 @@ import javax.inject.Inject;
+@@ -50,6 +57,9 @@ import javax.inject.Inject;
  @DozeScope
  public class DozeUi implements DozeMachine.Part {
      private static final long TIME_TICK_DEADLINE_MILLIS = 90 * 1000; // 1.5min
@@ -306,7 +85,7 @@ index 91c6df3a1..1ee0c17d5 100644
      private final Context mContext;
      private final DozeHost mHost;
      private final Handler mHandler;
-@@ -56,6 +66,11 @@ public class DozeUi implements DozeMachine.Part {
+@@ -61,6 +71,11 @@ public class DozeUi implements DozeMachine.Part {
      private final DozeParameters mDozeParameters;
      private final DozeLog mDozeLog;
      private final DelayableExecutor mBgExecutor;
@@ -318,7 +97,7 @@ index 91c6df3a1..1ee0c17d5 100644
      private volatile long mLastTimeTickElapsed = 0;
      // If time tick is scheduled and there's not a pending runnable to cancel:
      private volatile boolean mTimeTickScheduled;
-@@ -75,7 +90,8 @@ public class DozeUi implements DozeMachine.Part {
+@@ -82,7 +97,8 @@ public class DozeUi implements DozeMachine.Part {
              @Background Handler bgHandler,
              DozeParameters params,
              @Background DelayableExecutor bgExecutor,
@@ -328,7 +107,7 @@ index 91c6df3a1..1ee0c17d5 100644
          mContext = context;
          mWakeLock = wakeLock;
          mHost = host;
-@@ -85,6 +101,7 @@ public class DozeUi implements DozeMachine.Part {
+@@ -92,6 +108,7 @@ public class DozeUi implements DozeMachine.Part {
          mDozeParameters = params;
          mTimeTicker = new AlarmTimeout(alarmManager, this::onTimeTick, "doze_time_tick", bgHandler);
          mDozeLog = dozeLog;
@@ -336,7 +115,7 @@ index 91c6df3a1..1ee0c17d5 100644
      }
  
      @Override
-@@ -162,6 +179,7 @@ public class DozeUi implements DozeMachine.Part {
+@@ -166,6 +183,7 @@ public class DozeUi implements DozeMachine.Part {
                  unscheduleTimeTick();
                  break;
          }
@@ -344,7 +123,7 @@ index 91c6df3a1..1ee0c17d5 100644
          updateAnimateWakeup(newState);
      }
  
-@@ -231,10 +249,64 @@ public class DozeUi implements DozeMachine.Part {
+@@ -241,10 +259,65 @@ public class DozeUi implements DozeMachine.Part {
      private void onTimeTick() {
          verifyLastTimeTick();
  
@@ -360,6 +139,7 @@ index 91c6df3a1..1ee0c17d5 100644
          mTimeTickScheduled = false;
          scheduleTimeTick();
      }
++
 +    /**
 +     * Push one new AOD frame while the display sits in STATE_DOZE_SUSPEND (which shows the
 +     * last frame only): STATE_DOZE for SUSPEND_REFRESH_MILLIS, then back to suspend.
@@ -411,53 +191,22 @@ index 91c6df3a1..1ee0c17d5 100644
 +        }
 +    }
  }
-diff --git a/packages/SystemUI/src/com/android/systemui/nowplaying/NowPlayingView.kt b/packages/SystemUI/src/com/android/systemui/nowplaying/NowPlayingView.kt
-index a3047664d..c19edce49 100644
---- a/packages/SystemUI/src/com/android/systemui/nowplaying/NowPlayingView.kt
-+++ b/packages/SystemUI/src/com/android/systemui/nowplaying/NowPlayingView.kt
-@@ -420,7 +420,7 @@ class NowPlayingView(context: Context) : FrameLayout(context) {
-         if (trackTitle.isEmpty()) return
- 
-         val centerX = width / 2f
--        val yPosition = height * verticalPosition
-+        val yPosition = clampedBaseline(height * verticalPosition)
- 
-         if (cachedWidth != width) {
-             cachedWidth = width
-@@ -434,6 +434,17 @@ class NowPlayingView(context: Context) : FrameLayout(context) {
-         }
-     }
- 
-+    // Keep the whole block inside the view. At the default 98 % the artist line (and the
-+    // title descenders) were drawn past the bottom edge, so on AOD the text was cut off.
-+    private fun clampedBaseline(y: Float): Float {
-+        val below = if (useCompactStyle || artistName.isEmpty())
-+            trackPaint.textSize * 0.3f
-+        else
-+            trackPaint.textSize + titleArtistGap + artistPaint.textSize * 1.3f
-+        val margin = 16f * resources.displayMetrics.density
-+        return y.coerceAtMost(height - below - margin)
-+    }
-+
-     private fun drawCompactStyleWithMarquee(canvas: Canvas, centerX: Float, yPosition: Float, maxWidth: Float) {
-         val separator = if (artistName.isNotEmpty()) " ~ " else ""
-         val fullText = "$trackTitle$separator$artistName"
 diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/KeyguardIndicationController.java b/packages/SystemUI/src/com/android/systemui/statusbar/KeyguardIndicationController.java
-index ce8178920..167c37c36 100644
+index b6f7769d4..530332155 100644
 --- a/packages/SystemUI/src/com/android/systemui/statusbar/KeyguardIndicationController.java
 +++ b/packages/SystemUI/src/com/android/systemui/statusbar/KeyguardIndicationController.java
-@@ -250,6 +250,8 @@ public class KeyguardIndicationController {
+@@ -252,6 +252,8 @@ public class KeyguardIndicationController {
      private long mLastChargeTimeComputeMs;
      private float mChargingCurrent;
      private float mChargingVoltage;
 +    // Charger input (VBUS) voltage, for display only; wattage keeps using the battery side.
 +    private float mChargerInputVoltage;
+     private BatteryStatus mBatteryStatus;
      private float mTemperature;
      private Pair<String, BiometricSourceType> mBiometricErrorMessageToShowOnScreenOn;
-     private Set<Integer> mCoExFaceAcquisitionMsgIdsToShow;
-@@ -1495,9 +1497,13 @@ public class KeyguardIndicationController {
+@@ -1474,9 +1476,13 @@ public class KeyguardIndicationController {
                  chargingDetails.add(String.format(Locale.US, "%.1f",
-                         (mChargingWattage / (float) mCurrentDivider / 1000f)) + "W");
+                         (mChargingWattage / 1_000_000f)) + "W");
              }
 -            if (mChargingVoltage > 0) {
 +            // nx789j: show the charger input voltage (e.g. 18 V on PD/PPS) rather than the
@@ -471,51 +220,35 @@ index ce8178920..167c37c36 100644
              }
              if (mTemperature > 0) {
                  chargingDetails.add(String.format(Locale.US, "%.1f",
-@@ -1685,6 +1691,7 @@ public class KeyguardIndicationController {
-                     batteryIntent, status.maxChargingVoltage);
-             mChargingWattage = getRealtimeChargingWattage(
-                     mChargingCurrent, mChargingVoltage, status.maxChargingWattage);
-+            mChargerInputVoltage = isChargingOrFull ? readChargerInputVoltage() : 0f;
-             mChargingSpeed = status.getChargingSpeed(mContext);
-             mChargingStatus = status.chargingStatus;
-             mBatteryLevel = status.level;
-@@ -1764,11 +1771,30 @@ public class KeyguardIndicationController {
-             }
- 
-             final float voltageMicroVolts = voltageMilliVolts * 1000f;
--            return voltageMicroVolts >= 3_000_000f && voltageMicroVolts <= 6_000_000f
-+            // Up to 10 V: two-cell (2S) packs such as the RedMagic 10S Pro sit at 7-9 V. With a
-+            // 6 V cap their voltage was rejected and the charger's max voltage used instead,
-+            // which roughly doubled the shown wattage.
-+            return voltageMicroVolts >= 3_000_000f && voltageMicroVolts <= 10_000_000f
-                     ? voltageMicroVolts
-                     : fallbackVoltageMicroVolts;
-         }
- 
-+        /** Charger input voltage in microvolts from the USB / wireless supply, 0 if unknown. */
-+        private float readChargerInputVoltage() {
-+            for (String supply : new String[] {"usb", "wireless"}) {
-+                try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(
-+                        "/sys/class/power_supply/" + supply + "/voltage_now"))) {
-+                    final String line = r.readLine();
-+                    if (line == null) continue;
-+                    final float uv = Float.parseFloat(line.trim());
-+                    if (uv >= 3_000_000f && uv <= 30_000_000f) return uv;
-+                } catch (java.io.IOException | NumberFormatException | SecurityException e) {
-+                    // not present / not readable: try the next supply
-+                }
-+            }
-+            return 0f;
-+        }
+@@ -1622,6 +1628,23 @@ public class KeyguardIndicationController {
+         mChargingCurrent = Math.abs((float) rawCurrent) * (1000f / mCurrentDivider);
+         mChargingVoltage = voltageMillivolts * 1000f;
+         mChargingWattage = mChargingCurrent * mChargingVoltage / 1_000_000f;
++        mChargerInputVoltage = isChargingOrFull ? readChargerInputVoltage() : 0f;
++    }
 +
-         private float getRealtimeChargingWattage(
-                 float chargingCurrentMicroAmps, float chargingVoltageMicroVolts,
-                 float fallbackWattageMicroWatts) {
++    /** Charger input voltage in microvolts from the USB / wireless supply, 0 if unknown. */
++    private float readChargerInputVoltage() {
++        for (String supply : new String[] {"usb", "wireless"}) {
++            try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(
++                    "/sys/class/power_supply/" + supply + "/voltage_now"))) {
++                final String line = r.readLine();
++                if (line == null) continue;
++                final float uv = Float.parseFloat(line.trim());
++                if (uv >= 3_000_000f && uv <= 30_000_000f) return uv;
++            } catch (java.io.IOException | NumberFormatException | SecurityException e) {
++                // not present / not readable: try the next supply
++            }
++        }
++        return 0f;
+     }
+ 
+     private final Runnable mUpdateInfo = new Runnable() {
 diff --git a/services/core/java/com/android/server/audio/AudioDeviceBroker.java b/services/core/java/com/android/server/audio/AudioDeviceBroker.java
-index 31c3187f0..abdc84b4e 100644
+index 07c9ab854..cbaa2fe5b 100644
 --- a/services/core/java/com/android/server/audio/AudioDeviceBroker.java
 +++ b/services/core/java/com/android/server/audio/AudioDeviceBroker.java
-@@ -1396,17 +1396,45 @@ public class AudioDeviceBroker {
+@@ -1264,17 +1264,45 @@ public class AudioDeviceBroker {
          if (AudioService.DEBUG_COMM_RTE) {
              Log.v(TAG, "startBluetoothScoForClient, uid: " + attributionSource.getUid());
          }
@@ -524,13 +257,13 @@ index 31c3187f0..abdc84b4e 100644
 +            Log.i(TAG, "startBluetoothScoForClient: no HFP headset, using LE Audio for uid: "
 +                    + attributionSource.getUid());
 +            postSetCommunicationDeviceForClient(new CommunicationDeviceInfo(cb, attributionSource,
-+                    leDevice, true, scoAudioMode, eventSource, isPrivileged));
++                    leDevice, true, isPrivileged, false, eventSource));
 +            postBroadcastScoConnectionState(AudioManager.SCO_AUDIO_STATE_CONNECTED);
 +            return;
 +        }
          postSetCommunicationDeviceForClient(new CommunicationDeviceInfo(cb, attributionSource,
                  new AudioDeviceAttributes(AudioSystem.DEVICE_OUT_BLUETOOTH_SCO, ""),
-                 true, scoAudioMode, eventSource, isPrivileged));
+                 true, isPrivileged, false, eventSource));
      }
  
 +    /**
@@ -554,7 +287,7 @@ index 31c3187f0..abdc84b4e 100644
 +        final AudioDeviceAttributes leDevice = getLeAudioDeviceInsteadOfSco();
 +        if (leDevice != null) {
 +            postSetCommunicationDeviceForClient(new CommunicationDeviceInfo(cb, attributionSource,
-+                    leDevice, false, BtHelper.SCO_MODE_UNDEFINED, eventSource, isPrivileged));
++                    leDevice, false, isPrivileged, false, eventSource));
 +            postBroadcastScoConnectionState(AudioManager.SCO_AUDIO_STATE_DISCONNECTED);
 +            return;
 +        }
@@ -562,10 +295,10 @@ index 31c3187f0..abdc84b4e 100644
                  cb, attributionSource, new AudioDeviceAttributes(
                                                AudioSystem.DEVICE_OUT_BLUETOOTH_SCO, ""),
 diff --git a/services/core/java/com/android/server/input/InputManagerService.java b/services/core/java/com/android/server/input/InputManagerService.java
-index e51986881..d667ce73d 100644
+index e239e892d..4346c4ea6 100644
 --- a/services/core/java/com/android/server/input/InputManagerService.java
 +++ b/services/core/java/com/android/server/input/InputManagerService.java
-@@ -461,6 +461,14 @@ public class InputManagerService extends IInputManager.Stub
+@@ -476,6 +476,14 @@ public class InputManagerService extends IInputManager.Stub
      public static final int SW_CAMERA_LENS_COVER_BIT = 1 << SW_CAMERA_LENS_COVER;
      public static final int SW_MUTE_DEVICE_BIT = 1 << SW_MUTE_DEVICE;
  
@@ -580,7 +313,7 @@ index e51986881..d667ce73d 100644
      // The following are layer numbers used for z-ordering the input overlay layers on the display.
      // This is used for ordering layers inside {@code DisplayContent#getInputOverlayLayer()}.
      //
-@@ -2601,6 +2609,17 @@ public class InputManagerService extends IInputManager.Stub
+@@ -2669,6 +2677,17 @@ public class InputManagerService extends IInputManager.Stub
              }
          }
  
