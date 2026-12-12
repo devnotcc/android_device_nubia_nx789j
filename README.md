@@ -5,7 +5,7 @@
 | Device | nubia REDMAGIC 10 Pro, NX789J (Global/EEA) |
 | SoC | Qualcomm SM8750 (Snapdragon 8 Elite), board `sun` |
 | Stock base | RedMagicOS 11.0.4 (vendor AQ3A.240812.002) |
-| ROMs | Evolution X 17 (`cnb`), LineageOS 24.0 |
+| ROMs | Evolution X 12.5 (`cnb`, Android 17), LineageOS 24.0 |
 | Kernel | prebuilt GKI 6.6.92 + KernelSU-Next + SUSFS, source: [android_kernel_nubia_nx789j](https://github.com/devnotcc/android_kernel_nubia_nx789j) |
 | Blobs | [android_vendor_nubia_nx789j](https://github.com/devnotcc/android_vendor_nubia_nx789j) |
 | Installer | [nx789j-installer](https://github.com/devnotcc/nx789j-installer) (prebuilt builds) |
