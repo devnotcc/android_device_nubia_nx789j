@@ -107,4 +107,278 @@
     <string name="linux_confirm_message">The phone restarts now and starts Debian instead of Android. Calls, messages and Android apps are unavailable until you restart back into Android.</string>
     <string name="linux_confirm_ok">Restart</string>
     <string name="linux_failed">Couldn’t set up the Debian start, so the phone wasn’t restarted.</string>
+
+    <!-- Shoulder triggers (aw9620x sar0/sar1) -->
+    <string name="trigger_category">Shoulder triggers</string>
+    <string name="trigger_mode_title">Enable triggers</string>
+    <string name="trigger_mode_off">Off</string>
+    <string name="trigger_mode_gaming">In games or when side slider is on</string>
+    <string name="trigger_mode_always">Always while screen is on</string>
+    <string name="trigger_action_title">Trigger mode</string>
+    <string name="trigger_action_touch">On-screen touch mapping (L / R targets)</string>
+    <string name="trigger_action_keys">Hardware keys (F7 / F8 for emulators)</string>
+    <string name="trigger_sensitivity_title">Sensitivity</string>
+    <string name="trigger_sens_low">Low</string>
+    <string name="trigger_sens_medium">Medium</string>
+    <string name="trigger_sens_high">High</string>
+    <string name="trigger_swap_title">Swap L / R triggers</string>
+    <string name="trigger_swap_summary">Swap which trigger maps to L vs R</string>
+    <string name="trigger_position_title">Position L / R touch targets</string>
+    <string name="trigger_position_summary">Open an overlay to drag L and R onto your game buttons</string>
+    <string name="trigger_calibrate_title">Calibrate triggers</string>
+    <string name="trigger_calibrate_summary">Run auto-offset calibration without touching the triggers</string>
+    <string name="trigger_calibrate_ok">Shoulder triggers calibrated</string>
+    <string name="trigger_calibrate_fail">Calibration failed</string>
+    <string name="trigger_overlay_permission">Allow “Display over other apps” for RedMagic Tools to position trigger targets</string>
+    <string name="trigger_overlay_reset">Reset</string>
+    <string name="trigger_overlay_saved">Trigger positions saved</string>
+
+    <string-array name="trigger_mode_entries">
+        <item>@string/trigger_mode_off</item>
+        <item>@string/trigger_mode_gaming</item>
+        <item>@string/trigger_mode_always</item>
+    </string-array>
+    <string-array name="trigger_mode_values" translatable="false">
+        <item>off</item>
+        <item>gaming</item>
+        <item>always</item>
+    </string-array>
+    <string-array name="trigger_action_entries">
+        <item>@string/trigger_action_touch</item>
+        <item>@string/trigger_action_keys</item>
+    </string-array>
+    <string-array name="trigger_action_values" translatable="false">
+        <item>touch</item>
+        <item>keys</item>
+    </string-array>
+    <string-array name="trigger_sensitivity_entries">
+        <item>@string/trigger_sens_low</item>
+        <item>@string/trigger_sens_medium</item>
+        <item>@string/trigger_sens_high</item>
+    </string-array>
+    <string-array name="trigger_sensitivity_values" translatable="false">
+        <item>1</item>
+        <item>2</item>
+        <item>3</item>
+    </string-array>
+
+    <!-- RGB lighting (aw22xxx_led) -->
+    <string name="rgb_category">RGB lighting</string>
+    <string name="rgb_back_mode_title">Back / logo lights</string>
+    <string name="rgb_back_color_title">Back light preset</string>
+    <string name="rgb_shoulder_mode_title">Shoulder trigger lights</string>
+    <string name="rgb_shoulder_color_title">Shoulder light preset</string>
+    <string name="rgb_shoulder_sync_title">Only when triggers are active</string>
+    <string name="rgb_shoulder_sync_summary">Turn off shoulder lights when triggers are inactive</string>
+    <string name="rgb_fan_mode_title">Cooling fan RGB</string>
+    <string name="rgb_fan_color_title">Fan RGB preset</string>
+    <string name="rgb_fan_sync_title">Sync with cooling fan</string>
+    <string name="rgb_fan_sync_summary">Light up the fan only while the fan is spinning</string>
+
+    <string-array name="rgb_back_mode_entries">
+        <item>Off</item>
+        <item>Effect 0 (Steady / Base)</item>
+        <item>Effect 1 (Breathing)</item>
+        <item>Effect 2 (Pulse)</item>
+        <item>Effect 7 (Dynamic)</item>
+        <item>Effect 8 (Accent)</item>
+    </string-array>
+    <string-array name="rgb_back_mode_values" translatable="false">
+        <item>off</item>
+        <item>mode0</item>
+        <item>mode1</item>
+        <item>mode2</item>
+        <item>mode7</item>
+        <item>mode8</item>
+    </string-array>
+
+    <string-array name="rgb_shoulder_mode_entries">
+        <item>Off</item>
+        <item>Effect 0 (Steady / Base)</item>
+        <item>Effect 1 (Breathing)</item>
+        <item>Effect 2 (Pulse)</item>
+        <item>Effect 7 (Dynamic)</item>
+        <item>Game Preset 0</item>
+        <item>Game Preset 1</item>
+        <item>Game Preset 2</item>
+        <item>Game Preset 3</item>
+    </string-array>
+    <string-array name="rgb_shoulder_mode_values" translatable="false">
+        <item>off</item>
+        <item>mode0</item>
+        <item>mode1</item>
+        <item>mode2</item>
+        <item>mode7</item>
+        <item>game0</item>
+        <item>game1</item>
+        <item>game2</item>
+        <item>game3</item>
+    </string-array>
+
+    <string-array name="rgb_fan_mode_entries">
+        <item>Off</item>
+        <item>Default</item>
+        <item>Pattern 0</item>
+        <item>Pattern 1</item>
+        <item>Pattern 2</item>
+        <item>Pattern 3</item>
+        <item>Pattern 4</item>
+    </string-array>
+    <string-array name="rgb_fan_mode_values" translatable="false">
+        <item>off</item>
+        <item>default</item>
+        <item>mode0</item>
+        <item>mode1</item>
+        <item>mode2</item>
+        <item>mode3</item>
+        <item>mode4</item>
+    </string-array>
+
+    <string-array name="rgb_color8_entries">
+        <item>Preset 1</item>
+        <item>Preset 2</item>
+        <item>Preset 3</item>
+        <item>Preset 4</item>
+        <item>Preset 5</item>
+        <item>Preset 6</item>
+        <item>Preset 7</item>
+        <item>Preset 8</item>
+    </string-array>
+    <string-array name="rgb_color8_values" translatable="false">
+        <item>1</item>
+        <item>2</item>
+        <item>3</item>
+        <item>4</item>
+        <item>5</item>
+        <item>6</item>
+        <item>7</item>
+        <item>8</item>
+    </string-array>
+
+    <string-array name="rgb_fan_color_entries">
+        <item>Preset 0</item>
+        <item>Preset 1</item>
+        <item>Preset 2</item>
+        <item>Preset 3</item>
+        <item>Preset 4</item>
+        <item>Preset 5</item>
+        <item>Preset 6</item>
+        <item>Preset 7</item>
+        <item>Preset 8</item>
+        <item>Preset 9</item>
+        <item>Preset A</item>
+        <item>Preset B</item>
+        <item>Preset C</item>
+        <item>Preset D</item>
+        <item>Preset F</item>
+    </string-array>
+    <string-array name="rgb_fan_color_values" translatable="false">
+        <item>0</item>
+        <item>1</item>
+        <item>2</item>
+        <item>3</item>
+        <item>4</item>
+        <item>5</item>
+        <item>6</item>
+        <item>7</item>
+        <item>8</item>
+        <item>9</item>
+        <item>10</item>
+        <item>11</item>
+        <item>12</item>
+        <item>13</item>
+        <item>15</item>
+    </string-array>
+
+    <!-- Dashboard & Navigation -->
+    <string name="cat_hardware">Hardware</string>
+    <string name="cat_display_power">Display &amp; power</string>
+    <string name="dash_thermals">Thermals</string>
+    <string name="dash_fan">Cooling fan</string>
+    <string name="dash_slider">Side slider</string>
+    <string name="dash_power">Power</string>
+    <string name="dash_on">On</string>
+    <string name="dash_off">Off</string>
+    <string name="dash_charging_normal">Charging</string>
+    <string name="dash_charging_bypass">Bypass active</string>
+
+    <string name="perf_mode_short_balanced">Balanced</string>
+    <string name="perf_mode_short_performance">Performance</string>
+    <string name="perf_mode_short_extreme">Extreme</string>
+    <string name="perf_mode_short_ultra">Ultra</string>
+
+    <string name="nav_perf_cooling_title">Performance &amp; cooling</string>
+    <string name="nav_perf_cooling_summary">%1$s · Fan %2$s</string>
+    <string name="nav_rgb_title">RGB lighting</string>
+    <string name="nav_rgb_summary">Back: %1$s · Triggers: %2$s · Fan: %3$s</string>
+    <string name="nav_triggers_title">Shoulder triggers</string>
+    <string name="nav_ambient_summary">Tap to show, lift to show, and AOD schedule</string>
+
+    <string name="trigger_cat_general">Behavior</string>
+    <string name="trigger_cat_tools">Mapping &amp; calibration</string>
+
+    <!-- RGB Brightness & Smart Lighting -->
+    <string name="rgb_cat_global">Brightness</string>
+    <string name="rgb_cat_custom">Custom RGB &amp; Rainbow</string>
+    <string name="rgb_cat_back">Back / logo lights</string>
+
+    <string name="rgb_custom_mode_title">Custom RGB mode</string>
+    <string name="rgb_custom_color_title">Custom RGB color</string>
+    <string name="rgb_custom_speed_title">Animation speed</string>
+    <string-array name="rgb_custom_mode_entries">
+        <item>Off (use zone presets below)</item>
+        <item>Per-zone custom colors (Triggers / Fan / Logos)</item>
+        <item>Custom solid color (all LEDs)</item>
+        <item>Custom breathing</item>
+        <item>Smooth rainbow cycle</item>
+        <item>Smooth rainbow wave</item>
+        <item>Neon dual-color fade</item>
+    </string-array>
+    <string-array name="rgb_custom_mode_values" translatable="false">
+        <item>off</item>
+        <item>per_zone</item>
+        <item>solid</item>
+        <item>breath</item>
+        <item>rainbow_cycle</item>
+        <item>rainbow_wave</item>
+        <item>neon_fade</item>
+    </string-array>
+
+    <!-- Interactive 3D Phone UI -->
+    <string name="ui_3d_hint">Drag to spin · Tap any part to control</string>
+    <string name="cam_back">Back</string>
+    <string name="cam_triggers">Triggers</string>
+    <string name="cam_front">Front</string>
+    <string name="cam_bottom">USB-C</string>
+    <string name="dock_rgb">RGB</string>
+    <string name="dock_perf">Perf</string>
+    <string name="dock_classic">Classic</string>
+    <string name="menu_switch_3d">3D View</string>
+    <string name="menu_switch_classic">Classic List</string>
+    <string name="rgb_cat_shoulder">Shoulder trigger lights</string>
+    <string name="rgb_cat_fan">Cooling fan RGB</string>
+    <string name="rgb_cat_smart">Smart lighting</string>
+
+    <string name="rgb_brightness_title">LED brightness</string>
+    <string name="rgb_brightness_summary">Hardware current level (0 = dimmest, 12 = brightest)</string>
+    <string name="rgb_notif_pulse_title">Notification LED pulse</string>
+    <string name="rgb_notif_pulse_summary">Breathe back light when a notification arrives while screen is off</string>
+    <string name="rgb_notif_color_title">Notification color preset</string>
+    <string name="rgb_charge_glow_title">Charging indicator</string>
+    <string name="rgb_charge_color_title">Charging color preset</string>
+    <string name="rgb_perf_sync_title">Sync with performance mode</string>
+    <string name="rgb_perf_sync_summary">Match back &amp; fan RGB to active Performance / Extreme / Ultra mode</string>
+    <string name="rgb_game_boost_title">Gaming RGB boost</string>
+    <string name="rgb_game_boost_summary">Automatically light up back &amp; shoulder RGB in games or when slider is on</string>
+
+    <string-array name="rgb_charge_glow_entries">
+        <item>Off</item>
+        <item>While fast charging (screen off)</item>
+        <item>Whenever charging (screen off)</item>
+    </string-array>
+    <string-array name="rgb_charge_glow_values" translatable="false">
+        <item>off</item>
+        <item>fast</item>
+        <item>always</item>
+    </string-array>
 </resources>

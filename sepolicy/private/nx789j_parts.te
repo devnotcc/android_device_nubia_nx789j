@@ -61,3 +61,12 @@ set_prop(system_app, nubia_linux_prop)
 # KernelSU boot hook reads; only init may add files to system_data_root_file dirs.
 allow init system_data_root_file:dir { write add_name };
 allow init system_data_root_file:file { create open write getattr setattr };
+
+# Shoulder trigger touch-mapping + hardware control properties
+system_internal_prop(nubia_trigger_prop)
+set_prop(system_app, nubia_trigger_prop)
+get_prop(system_server, nubia_trigger_prop)
+
+# RGB lighting properties (NubiaParts -> init)
+system_internal_prop(nubia_led_prop)
+set_prop(system_app, nubia_led_prop)

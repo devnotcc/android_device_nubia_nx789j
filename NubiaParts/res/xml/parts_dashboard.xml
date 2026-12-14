@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:title="@string/app_name">
+
+    <Preference
+        android:key="dashboard_header"
+        app:layout="@layout/dashboard_header"
+        android:selectable="false"
+        android:persistent="false" />
+
+    <PreferenceCategory android:title="@string/cat_hardware">
+
+        <Preference
+            android:key="nav_perf_cooling"
+            android:icon="@drawable/ic_perf_tune"
+            android:title="@string/nav_perf_cooling_title"
+            android:fragment="org.lineageos.nubia.parts.PerfCoolingFragment" />
+
+        <Preference
+            android:key="nav_rgb"
+            android:icon="@drawable/ic_rgb_light"
+            android:title="@string/nav_rgb_title"
+            android:fragment="org.lineageos.nubia.parts.RgbFragment" />
+
+        <Preference
+            android:key="nav_triggers"
+            android:icon="@drawable/ic_triggers"
+            android:title="@string/nav_triggers_title"
+            android:fragment="org.lineageos.nubia.parts.TriggersFragment" />
+
+        <ListPreference
+            android:key="slider_action"
+            android:icon="@drawable/ic_slider"
+            android:title="@string/slider_action_title"
+            android:entries="@array/slider_action_entries"
+            android:entryValues="@array/slider_action_values"
+            android:defaultValue="fan"
+            app:useSimpleSummaryProvider="true" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="@string/cat_display_power">
+
+        <Preference
+            android:key="nav_ambient"
+            android:icon="@drawable/ic_ambient"
+            android:title="@string/ambient_category"
+            android:summary="@string/nav_ambient_summary"
+            android:fragment="org.lineageos.nubia.parts.AmbientFragment" />
+
+        <Preference
+            android:key="nav_charging"
+            android:icon="@drawable/ic_charging"
+            android:title="@string/charge_category"
+            android:fragment="org.lineageos.nubia.parts.ChargingFragment" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="@string/linux_category">
+
+        <Preference
+            android:key="linux_boot"
+            android:icon="@drawable/ic_linux"
+            android:title="@string/linux_boot_title"
+            android:summary="@string/linux_checking"
+            android:enabled="false"
+            android:persistent="false" />
+
+    </PreferenceCategory>
+
+</PreferenceScreen>

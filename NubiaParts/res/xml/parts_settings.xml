@@ -130,6 +130,116 @@
 
     </PreferenceCategory>
 
+    <PreferenceCategory android:title="@string/trigger_category">
+
+        <ListPreference
+            android:key="trigger_mode"
+            android:title="@string/trigger_mode_title"
+            android:entries="@array/trigger_mode_entries"
+            android:entryValues="@array/trigger_mode_values"
+            android:defaultValue="off"
+            app:useSimpleSummaryProvider="true" />
+
+        <ListPreference
+            android:key="trigger_action"
+            android:title="@string/trigger_action_title"
+            android:entries="@array/trigger_action_entries"
+            android:entryValues="@array/trigger_action_values"
+            android:defaultValue="touch"
+            app:useSimpleSummaryProvider="true" />
+
+        <ListPreference
+            android:key="trigger_sensitivity"
+            android:title="@string/trigger_sensitivity_title"
+            android:entries="@array/trigger_sensitivity_entries"
+            android:entryValues="@array/trigger_sensitivity_values"
+            android:defaultValue="2"
+            app:useSimpleSummaryProvider="true" />
+
+        <SwitchPreferenceCompat
+            android:key="trigger_swap"
+            android:title="@string/trigger_swap_title"
+            android:summary="@string/trigger_swap_summary"
+            android:defaultValue="false" />
+
+        <Preference
+            android:key="trigger_position"
+            android:title="@string/trigger_position_title"
+            android:summary="@string/trigger_position_summary"
+            android:persistent="false" />
+
+        <Preference
+            android:key="trigger_calibrate"
+            android:title="@string/trigger_calibrate_title"
+            android:summary="@string/trigger_calibrate_summary"
+            android:persistent="false" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="@string/rgb_category">
+
+        <ListPreference
+            android:key="rgb_back_mode"
+            android:title="@string/rgb_back_mode_title"
+            android:entries="@array/rgb_back_mode_entries"
+            android:entryValues="@array/rgb_back_mode_values"
+            android:defaultValue="off"
+            app:useSimpleSummaryProvider="true" />
+
+        <ListPreference
+            android:key="rgb_back_color"
+            android:title="@string/rgb_back_color_title"
+            android:entries="@array/rgb_color8_entries"
+            android:entryValues="@array/rgb_color8_values"
+            android:defaultValue="1"
+            app:useSimpleSummaryProvider="true" />
+
+        <ListPreference
+            android:key="rgb_shoulder_mode"
+            android:title="@string/rgb_shoulder_mode_title"
+            android:entries="@array/rgb_shoulder_mode_entries"
+            android:entryValues="@array/rgb_shoulder_mode_values"
+            android:defaultValue="off"
+            app:useSimpleSummaryProvider="true" />
+
+        <ListPreference
+            android:key="rgb_shoulder_color"
+            android:title="@string/rgb_shoulder_color_title"
+            android:entries="@array/rgb_color8_entries"
+            android:entryValues="@array/rgb_color8_values"
+            android:defaultValue="1"
+            app:useSimpleSummaryProvider="true" />
+
+        <SwitchPreferenceCompat
+            android:key="rgb_shoulder_sync"
+            android:title="@string/rgb_shoulder_sync_title"
+            android:summary="@string/rgb_shoulder_sync_summary"
+            android:defaultValue="true" />
+
+        <ListPreference
+            android:key="rgb_fan_mode"
+            android:title="@string/rgb_fan_mode_title"
+            android:entries="@array/rgb_fan_mode_entries"
+            android:entryValues="@array/rgb_fan_mode_values"
+            android:defaultValue="off"
+            app:useSimpleSummaryProvider="true" />
+
+        <ListPreference
+            android:key="rgb_fan_color"
+            android:title="@string/rgb_fan_color_title"
+            android:entries="@array/rgb_fan_color_entries"
+            android:entryValues="@array/rgb_fan_color_values"
+            android:defaultValue="0"
+            app:useSimpleSummaryProvider="true" />
+
+        <SwitchPreferenceCompat
+            android:key="rgb_fan_sync"
+            android:title="@string/rgb_fan_sync_title"
+            android:summary="@string/rgb_fan_sync_summary"
+            android:defaultValue="true" />
+
+    </PreferenceCategory>
+
     <PreferenceCategory android:title="@string/linux_category">
 
         <Preference

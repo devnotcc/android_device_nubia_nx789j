@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:title="@string/nav_triggers_title">
+
+    <PreferenceCategory android:title="@string/trigger_cat_general">
+
+        <ListPreference
+            android:key="trigger_mode"
+            android:title="@string/trigger_mode_title"
+            android:entries="@array/trigger_mode_entries"
+            android:entryValues="@array/trigger_mode_values"
+            android:defaultValue="off"
+            app:useSimpleSummaryProvider="true" />
+
+        <ListPreference
+            android:key="trigger_action"
+            android:title="@string/trigger_action_title"
+            android:entries="@array/trigger_action_entries"
+            android:entryValues="@array/trigger_action_values"
+            android:defaultValue="touch"
+            app:useSimpleSummaryProvider="true" />
+
+        <ListPreference
+            android:key="trigger_sensitivity"
+            android:title="@string/trigger_sensitivity_title"
+            android:entries="@array/trigger_sensitivity_entries"
+            android:entryValues="@array/trigger_sensitivity_values"
+            android:defaultValue="2"
+            app:useSimpleSummaryProvider="true" />
+
+        <SwitchPreferenceCompat
+            android:key="trigger_swap"
+            android:title="@string/trigger_swap_title"
+            android:summary="@string/trigger_swap_summary"
+            android:defaultValue="false" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="@string/trigger_cat_tools">
+
+        <Preference
+            android:key="trigger_position"
+            android:title="@string/trigger_position_title"
+            android:summary="@string/trigger_position_summary"
+            android:persistent="false" />
+
+        <Preference
+            android:key="trigger_calibrate"
+            android:title="@string/trigger_calibrate_title"
+            android:summary="@string/trigger_calibrate_summary"
+            android:persistent="false" />
+
+    </PreferenceCategory>
+
+</PreferenceScreen>

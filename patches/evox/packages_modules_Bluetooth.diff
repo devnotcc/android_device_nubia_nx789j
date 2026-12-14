@@ -1,5 +1,5 @@
 diff --git a/system/bta/le_audio/client.cc b/system/bta/le_audio/client.cc
-index 8ba2f97..99a7e4e 100644
+index 8ba2f97..7491a5f 100644
 --- a/system/bta/le_audio/client.cc
 +++ b/system/bta/le_audio/client.cc
 @@ -3853,6 +3853,32 @@ public:
@@ -49,7 +49,7 @@ index 8ba2f97..99a7e4e 100644
 +    if (attach_conf && !IsCodecCompatibleWithRunningStream(group, *attach_conf)) {
 +      log::info("{} needs a different codec setting than the running stream, reconfiguring",
 +                leAudioDevice->address_);
-+      initReconfiguration(group, configuration_context_type_);
++      initReconfiguration(group, group->GetConfigurationContextType());
 +      return;
 +    }
 +

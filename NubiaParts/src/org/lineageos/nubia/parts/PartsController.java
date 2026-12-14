@@ -145,6 +145,7 @@ public class PartsController {
     private volatile String mProfile = PERF_BALANCED; // stock file until we say otherwise
     private String mTuning = PERF_BALANCED;
     private boolean mPlugged;
+    private boolean mCharging;
     private int mBatteryLevel = 100;
     private boolean mBatteryLow;
     private volatile boolean mSeparation;
@@ -153,6 +154,10 @@ public class PartsController {
     private long mLastRearm;
     private int mDrainCount;
     private volatile int mFanLevel; // what we last wrote, 0 = off
+    private volatile boolean mHasUnreadNotif;
+    private final TriggerController mTriggers;
+    private final RgbController mRgb;
+    private final RgbNotificationHelper mNotifHelper = new RgbNotificationHelper();
 
     static synchronized PartsController get(Context context) {
         if (sInstance == null) {
@@ -167,6 +172,31 @@ public class PartsController {
         HandlerThread thread = new HandlerThread(TAG);
         thread.start();
         mHandler = new Handler(thread.getLooper());
+        mTriggers = new TriggerController(mContext, mPrefs);
+        mRgb = new RgbController(mPrefs, mHandler);
+    }
+
+    TriggerController getTriggers() {
+        return mTriggers;
+    }
+
+    RgbController getRgb() {
+        return mRgb;
+    }
+
+    boolean isCharging() {
+        return mCharging;
+    }
+
+    boolean isPlugged() {
+        return mPlugged;
+    }
+
+    int getBatteryLevel() {
+        Intent battery = mContext.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        return battery != null
+                ? battery.getIntExtra(BatteryManager.EXTRA_LEVEL, mBatteryLevel)
+                : mBatteryLevel;
     }
 
     void start() {
@@ -196,9 +226,19 @@ public class PartsController {
         mHandler.post(() -> {
             mSliderOn = "1".equals(read(SLIDER_STATE));
             Log.i(TAG, "start: slider=" + mSliderOn);
+            mNotifHelper.start(mContext, this);
             loadGames();
             updateFocusedApp();
             apply();
+        });
+    }
+
+    void onNotificationStateChanged(boolean hasUnread) {
+        mHandler.post(() -> {
+            if (mHasUnreadNotif != hasUnread) {
+                mHasUnreadNotif = hasUnread;
+                apply();
+            }
         });
     }
 
@@ -259,6 +299,9 @@ public class PartsController {
             } else if (Intent.ACTION_BATTERY_CHANGED.equals(intent.getAction())) {
                 onBatteryChanged(intent);
             } else {
+                if (Intent.ACTION_SCREEN_ON.equals(intent.getAction())) {
+                    mHasUnreadNotif = false;
+                }
                 apply();
             }
         }
@@ -327,6 +370,10 @@ public class PartsController {
                 && intent.getIntExtra(BatteryManager.EXTRA_STATUS,
                         BatteryManager.BATTERY_STATUS_UNKNOWN)
                         == BatteryManager.BATTERY_STATUS_CHARGING;
+        if (charging != mCharging) {
+            mCharging = charging;
+            apply();
+        }
         long microWatts = 0;
         if (charging) {
             // What the charger negotiated (uA * uV)...
@@ -402,6 +449,10 @@ public class PartsController {
         String profile = applyProfile();
         applyFan(profile);
         applySeparation(profile);
+        boolean screenOn = mContext.getSystemService(PowerManager.class).isInteractive();
+        mTriggers.apply(screenOn, mInGame, mSliderOn);
+        mRgb.apply(screenOn, mTriggers.isTriggersActive(), mFanLevel > 0,
+                mInGame, mSliderOn, mCharging, mFastCharging, mHasUnreadNotif, profile);
     }
 
     private void applySeparation(String profile) {
@@ -483,9 +534,10 @@ public class PartsController {
             SystemProperties.set(PROP_THERMAL_PROFILE, profile);
             mProfile = profile;
         }
-        // The tuning raises frequency floors, so it is dropped while the screen is off.
+        // Drop into deep screen_off standby tuning while the screen is off, and restore
+        // the active profile immediately when the screen wakes.
         String tuning = mContext.getSystemService(PowerManager.class).isInteractive()
-                ? profile : PERF_BALANCED;
+                ? profile : "screen_off";
         if (!tuning.equals(mTuning)) {
             Log.i(TAG, "tuning " + mTuning + " -> " + tuning);
             SystemProperties.set(PROP_PERF_TUNING, tuning);

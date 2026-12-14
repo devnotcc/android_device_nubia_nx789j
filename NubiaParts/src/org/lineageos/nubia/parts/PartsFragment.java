@@ -7,82 +7,65 @@ package org.lineageos.nubia.parts;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.app.TimePickerDialog;
 import android.content.SharedPreferences;
-import android.os.HardwarePropertiesManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerThread;
-import android.text.format.DateFormat;
+import android.os.HardwarePropertiesManager;
+import android.view.View;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.preference.Preference;
 import androidx.preference.PreferenceFragmentCompat;
 import androidx.preference.PreferenceManager;
 
-import java.util.Calendar;
-
+/** Main Material You dashboard for RedMagic Tools. */
 public class PartsFragment extends PreferenceFragmentCompat {
     private static final long REFRESH_MS = 1500;
 
     private PartsController mController;
-    private Preference mSliderState;
-    private Preference mFanStatus;
-    private Preference mPerfStatus;
-    private Preference mChargeStatus;
-    private Preference mLinuxBoot;
     private HardwarePropertiesManager mHardware;
     private HandlerThread mThread;
     private Handler mWorker;
 
+    private Preference mHeaderPref;
+    private Preference mNavPerfCooling;
+    private Preference mNavRgb;
+    private Preference mNavTriggers;
+    private Preference mNavCharging;
+    private Preference mLinuxBoot;
+
     @Override
     public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
-        setPreferencesFromResource(R.xml.parts_settings, rootKey);
+        setPreferencesFromResource(R.xml.parts_dashboard, rootKey);
         mController = PartsController.get(requireContext());
-        mSliderState = findPreference("slider_state");
-        mFanStatus = findPreference("fan_status");
-        mPerfStatus = findPreference("perf_status");
-        mChargeStatus = findPreference("charge_status");
+        mHardware = requireContext().getSystemService(HardwarePropertiesManager.class);
+
+        mHeaderPref = findPreference("dashboard_header");
+        mHeaderPref.setLayoutResource(R.layout.dashboard_header);
+        mNavPerfCooling = findPreference("nav_perf_cooling");
+        mNavRgb = findPreference("nav_rgb");
+        mNavTriggers = findPreference("nav_triggers");
+        mNavCharging = findPreference("nav_charging");
         mLinuxBoot = findPreference("linux_boot");
         mLinuxBoot.setOnPreferenceClickListener(p -> {
             confirmLinuxBoot();
             return true;
         });
-        mHardware = requireContext().getSystemService(HardwarePropertiesManager.class);
-        if (!AmbientController.get(requireContext()).hasPickupSensor()) {
-            findPreference(AmbientController.KEY_LIFT).setVisible(false);
-        }
-        setupTime(AmbientController.KEY_SCHEDULE_START, AmbientController.DEFAULT_START);
-        setupTime(AmbientController.KEY_SCHEDULE_END, AmbientController.DEFAULT_END);
     }
 
-    // Schedule times are stored as minutes after midnight (int prefs), so they are
-    // plain Preferences with a time picker rather than persisted preference values.
-    private void setupTime(String key, int def) {
-        Preference pref = findPreference(key);
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(requireContext());
-        pref.setSummary(formatTime(prefs.getInt(key, def)));
-        pref.setOnPreferenceClickListener(p -> {
-            int minutes = prefs.getInt(key, def);
-            new TimePickerDialog(requireContext(), (view, hour, minute) -> {
-                int value = hour * 60 + minute;
-                prefs.edit().putInt(key, value).apply();
-                p.setSummary(formatTime(value));
-            }, minutes / 60, minutes % 60, DateFormat.is24HourFormat(requireContext())).show();
-            return true;
-        });
-    }
-
-    private String formatTime(int minutes) {
-        Calendar c = Calendar.getInstance();
-        c.set(Calendar.HOUR_OF_DAY, minutes / 60);
-        c.set(Calendar.MINUTE, minutes % 60);
-        return DateFormat.getTimeFormat(requireContext()).format(c.getTime());
+    @Override
+    public void onViewCreated(View view, Bundle savedInstanceState) {
+        super.onViewCreated(view, savedInstanceState);
+        setDivider(null);
+        setDividerHeight(0);
     }
 
     @Override
     public void onResume() {
         super.onResume();
+        requireActivity().setTitle(R.string.app_name);
         mThread = new HandlerThread("NubiaPartsUi");
         mThread.start();
         mWorker = new Handler(mThread.getLooper());
@@ -90,8 +73,12 @@ public class PartsFragment extends PreferenceFragmentCompat {
         mWorker.post(this::refreshLinux);
     }
 
-    // Debian: the button is only enabled when the root helper reports a complete install
-    // whose boot hook has run, so a restart cannot end up in a Debian that is not there.
+    @Override
+    public void onPause() {
+        super.onPause();
+        mThread.quitSafely();
+    }
+
     private void refreshLinux() {
         final LinuxBoot.State state = LinuxBoot.check();
         final Activity activity = getActivity();
@@ -120,7 +107,6 @@ public class PartsFragment extends PreferenceFragmentCompat {
                     mLinuxBoot.setEnabled(false);
                     final Activity activity = requireActivity();
                     mWorker.post(() -> {
-                        // checks again right before arming; reboots on success
                         if (!LinuxBoot.restartIntoDebian(activity)) {
                             activity.runOnUiThread(() -> Toast.makeText(activity,
                                     R.string.linux_failed, Toast.LENGTH_LONG).show());
@@ -129,12 +115,6 @@ public class PartsFragment extends PreferenceFragmentCompat {
                     });
                 })
                 .show();
-    }
-
-    @Override
-    public void onPause() {
-        super.onPause();
-        mThread.quitSafely();
     }
 
     private float readSkinTemp() {
@@ -152,7 +132,29 @@ public class PartsFragment extends PreferenceFragmentCompat {
         }
     }
 
-    // The RPM read blocks while the driver samples, so it stays off the main thread.
+    private String shortPerfName(String profile) {
+        switch (profile) {
+            case PartsController.PERF_ULTRA:       return getString(R.string.perf_mode_short_ultra);
+            case PartsController.PERF_EXTREME:     return getString(R.string.perf_mode_short_extreme);
+            case "performance":                    return getString(R.string.perf_mode_short_performance);
+            default:                               return getString(R.string.perf_mode_short_balanced);
+        }
+    }
+
+    private String sliderActionLabel(String action) {
+        switch (action) {
+            case PartsController.SLIDER_DND:   return getString(R.string.slider_action_dnd);
+            case PartsController.SLIDER_TORCH: return getString(R.string.slider_action_torch);
+            case PartsController.SLIDER_PERF:  return getString(R.string.slider_action_perf);
+            case PartsController.SLIDER_FAN:   return getString(R.string.slider_action_fan);
+            default:                           return getString(R.string.slider_action_none);
+        }
+    }
+
+    private static String shortRgbState(String mode) {
+        return "off".equals(mode) ? "Off" : "On";
+    }
+
     private final Runnable mRefresh = new Runnable() {
         @Override
         public void run() {
@@ -161,23 +163,72 @@ public class PartsFragment extends PreferenceFragmentCompat {
             final int rpm = level > 0 ? mController.readRpm() : 0;
             final float skin = readSkinTemp();
             final float battery = mController.getBatteryTemp() / 10f;
-            final boolean batteryHot = mController.isBatteryHot();
             final boolean separation = mController.isSeparationActive();
             final int batteryMa = mController.getBatteryCurrentMa();
+            final String profile = mController.getProfile();
             final Activity activity = getActivity();
             if (activity != null) {
                 activity.runOnUiThread(() -> {
-                    mSliderState.setTitle(slider
-                            ? R.string.slider_state_on : R.string.slider_state_off);
-                    mFanStatus.setSummary(level > 0
-                            ? getString(R.string.fan_status_on, level, rpm)
-                            : getString(R.string.fan_status_off));
-                    mPerfStatus.setTitle(batteryHot
-                            ? R.string.perf_status_battery_hot : R.string.perf_status_title);
-                    mPerfStatus.setSummary(getString(R.string.perf_status_temps, skin, battery));
-                    mChargeStatus.setTitle(separation
-                            ? R.string.charge_status_active : R.string.charge_status_inactive);
-                    mChargeStatus.setSummary(getString(R.string.charge_status_current, batteryMa));
+                    SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(activity);
+
+                    String perfShort = shortPerfName(profile);
+                    String fanShort = level > 0 ? ("L" + level) : getString(R.string.dash_off);
+                    mNavPerfCooling.setSummary(
+                            getString(R.string.nav_perf_cooling_summary, perfShort, fanShort));
+
+                    String customRgb = prefs.getString(RgbController.KEY_CUSTOM_MODE, "off");
+                    if (!"off".equals(customRgb)) {
+                        mNavRgb.setSummary(getString(R.string.rgb_cat_custom) + ": " + customRgb);
+                    } else {
+                        mNavRgb.setSummary(getString(R.string.nav_rgb_summary,
+                                shortRgbState(prefs.getString(RgbController.KEY_BACK_MODE, "off")),
+                                shortRgbState(prefs.getString(RgbController.KEY_SHOULDER_MODE, "off")),
+                                shortRgbState(prefs.getString(RgbController.KEY_FAN_MODE, "off"))));
+                    }
+
+                    String trigMode = prefs.getString(TriggerController.KEY_MODE, "off");
+                    mNavTriggers.setSummary("off".equals(trigMode)
+                            ? getString(R.string.trigger_mode_off)
+                            : ("always".equals(trigMode)
+                                    ? getString(R.string.trigger_mode_always)
+                                    : getString(R.string.trigger_mode_gaming)));
+
+                    mNavCharging.setSummary((separation
+                            ? getString(R.string.dash_charging_bypass)
+                            : getString(R.string.dash_charging_normal))
+                            + " · " + batteryMa + " mA");
+
+                    if (getListView() != null) {
+                        View header = getListView().findViewById(R.id.tile_thermal);
+                        if (header != null) {
+                            View root = (View) header.getParent().getParent();
+                            TextView valThermal = root.findViewById(R.id.val_thermal);
+                            TextView subThermal = root.findViewById(R.id.sub_thermal);
+                            TextView valFan = root.findViewById(R.id.val_fan);
+                            TextView subFan = root.findViewById(R.id.sub_fan);
+                            TextView valSlider = root.findViewById(R.id.val_slider);
+                            TextView subSlider = root.findViewById(R.id.sub_slider);
+                            TextView valCharge = root.findViewById(R.id.val_charge);
+                            TextView subCharge = root.findViewById(R.id.sub_charge);
+
+                            valThermal.setText(String.format("%.1f °C / %.1f °C", skin, battery));
+                            subThermal.setText(perfShort);
+                            valFan.setText(level > 0
+                                    ? getString(R.string.dash_on) + " (L" + level + ")"
+                                    : getString(R.string.dash_off));
+                            subFan.setText(rpm + " RPM");
+                            valSlider.setText(slider
+                                    ? getString(R.string.dash_on)
+                                    : getString(R.string.dash_off));
+                            subSlider.setText(sliderActionLabel(
+                                    prefs.getString(PartsController.KEY_SLIDER_ACTION,
+                                            PartsController.SLIDER_FAN)));
+                            valCharge.setText(batteryMa + " mA");
+                            subCharge.setText(separation
+                                    ? getString(R.string.dash_charging_bypass)
+                                    : getString(R.string.dash_charging_normal));
+                        }
+                    }
                 });
             }
             mWorker.postDelayed(this, REFRESH_MS);

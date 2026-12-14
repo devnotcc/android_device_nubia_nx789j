@@ -1,0 +1,164 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:title="@string/nav_rgb_title">
+
+    <PreferenceCategory android:title="@string/rgb_cat_global">
+
+        <SeekBarPreference
+            android:key="rgb_brightness"
+            android:title="@string/rgb_brightness_title"
+            android:summary="@string/rgb_brightness_summary"
+            android:defaultValue="9"
+            android:max="12"
+            app:min="0"
+            app:showSeekBarValue="true" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="@string/rgb_cat_custom">
+
+        <ListPreference
+            android:key="rgb_custom_mode"
+            android:title="@string/rgb_custom_mode_title"
+            android:entries="@array/rgb_custom_mode_entries"
+            android:entryValues="@array/rgb_custom_mode_values"
+            android:defaultValue="off"
+            app:useSimpleSummaryProvider="true" />
+
+        <Preference
+            android:key="rgb_custom_color_picker"
+            android:title="@string/rgb_custom_color_title"
+            android:persistent="false" />
+
+        <SeekBarPreference
+            android:key="rgb_custom_speed"
+            android:title="@string/rgb_custom_speed_title"
+            android:defaultValue="5"
+            android:max="10"
+            app:min="1"
+            app:showSeekBarValue="true" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="@string/rgb_cat_back">
+
+        <ListPreference
+            android:key="rgb_back_mode"
+            android:title="@string/rgb_back_mode_title"
+            android:entries="@array/rgb_back_mode_entries"
+            android:entryValues="@array/rgb_back_mode_values"
+            android:defaultValue="off"
+            app:useSimpleSummaryProvider="true" />
+
+        <ListPreference
+            android:key="rgb_back_color"
+            android:title="@string/rgb_back_color_title"
+            android:entries="@array/rgb_color8_entries"
+            android:entryValues="@array/rgb_color8_values"
+            android:defaultValue="1"
+            app:useSimpleSummaryProvider="true" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="@string/rgb_cat_shoulder">
+
+        <ListPreference
+            android:key="rgb_shoulder_mode"
+            android:title="@string/rgb_shoulder_mode_title"
+            android:entries="@array/rgb_shoulder_mode_entries"
+            android:entryValues="@array/rgb_shoulder_mode_values"
+            android:defaultValue="off"
+            app:useSimpleSummaryProvider="true" />
+
+        <ListPreference
+            android:key="rgb_shoulder_color"
+            android:title="@string/rgb_shoulder_color_title"
+            android:entries="@array/rgb_color8_entries"
+            android:entryValues="@array/rgb_color8_values"
+            android:defaultValue="1"
+            app:useSimpleSummaryProvider="true" />
+
+        <SwitchPreferenceCompat
+            android:key="rgb_shoulder_sync"
+            android:title="@string/rgb_shoulder_sync_title"
+            android:summary="@string/rgb_shoulder_sync_summary"
+            android:defaultValue="true" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="@string/rgb_cat_fan">
+
+        <ListPreference
+            android:key="rgb_fan_mode"
+            android:title="@string/rgb_fan_mode_title"
+            android:entries="@array/rgb_fan_mode_entries"
+            android:entryValues="@array/rgb_fan_mode_values"
+            android:defaultValue="off"
+            app:useSimpleSummaryProvider="true" />
+
+        <ListPreference
+            android:key="rgb_fan_color"
+            android:title="@string/rgb_fan_color_title"
+            android:entries="@array/rgb_fan_color_entries"
+            android:entryValues="@array/rgb_fan_color_values"
+            android:defaultValue="0"
+            app:useSimpleSummaryProvider="true" />
+
+        <SwitchPreferenceCompat
+            android:key="rgb_fan_sync"
+            android:title="@string/rgb_fan_sync_title"
+            android:summary="@string/rgb_fan_sync_summary"
+            android:defaultValue="true" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="@string/rgb_cat_smart">
+
+        <SwitchPreferenceCompat
+            android:key="rgb_notif_pulse"
+            android:title="@string/rgb_notif_pulse_title"
+            android:summary="@string/rgb_notif_pulse_summary"
+            android:defaultValue="false" />
+
+        <ListPreference
+            android:key="rgb_notif_color"
+            android:title="@string/rgb_notif_color_title"
+            android:entries="@array/rgb_color8_entries"
+            android:entryValues="@array/rgb_color8_values"
+            android:defaultValue="4"
+            android:dependency="rgb_notif_pulse"
+            app:useSimpleSummaryProvider="true" />
+
+        <ListPreference
+            android:key="rgb_charge_glow"
+            android:title="@string/rgb_charge_glow_title"
+            android:entries="@array/rgb_charge_glow_entries"
+            android:entryValues="@array/rgb_charge_glow_values"
+            android:defaultValue="off"
+            app:useSimpleSummaryProvider="true" />
+
+        <ListPreference
+            android:key="rgb_charge_color"
+            android:title="@string/rgb_charge_color_title"
+            android:entries="@array/rgb_color8_entries"
+            android:entryValues="@array/rgb_color8_values"
+            android:defaultValue="3"
+            app:useSimpleSummaryProvider="true" />
+
+        <SwitchPreferenceCompat
+            android:key="rgb_perf_sync"
+            android:title="@string/rgb_perf_sync_title"
+            android:summary="@string/rgb_perf_sync_summary"
+            android:defaultValue="false" />
+
+        <SwitchPreferenceCompat
+            android:key="rgb_game_boost"
+            android:title="@string/rgb_game_boost_title"
+            android:summary="@string/rgb_game_boost_summary"
+            android:defaultValue="false" />
+
+    </PreferenceCategory>
+
+</PreferenceScreen>

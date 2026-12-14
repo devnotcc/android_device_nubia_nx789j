@@ -245,10 +245,10 @@ index b6f7769d4..530332155 100644
  
      private final Runnable mUpdateInfo = new Runnable() {
 diff --git a/services/core/java/com/android/server/audio/AudioDeviceBroker.java b/services/core/java/com/android/server/audio/AudioDeviceBroker.java
-index 07c9ab854..cbaa2fe5b 100644
+index 07c9ab854..4d0721560 100644
 --- a/services/core/java/com/android/server/audio/AudioDeviceBroker.java
 +++ b/services/core/java/com/android/server/audio/AudioDeviceBroker.java
-@@ -1264,17 +1264,45 @@ public class AudioDeviceBroker {
+@@ -1264,17 +1264,52 @@ public class AudioDeviceBroker {
          if (AudioService.DEBUG_COMM_RTE) {
              Log.v(TAG, "startBluetoothScoForClient, uid: " + attributionSource.getUid());
          }
@@ -290,6 +290,13 @@ index 07c9ab854..cbaa2fe5b 100644
 +                    leDevice, false, isPrivileged, false, eventSource));
 +            postBroadcastScoConnectionState(AudioManager.SCO_AUDIO_STATE_DISCONNECTED);
 +            return;
++        }
++        // If an LE Audio headset disconnected mid-call, clear any lingering BLE_HEADSET
++        // communication route as well so audio never gets stuck on a dead BLE device.
++        if (mDeviceInventory.getDeviceOfType(AudioSystem.DEVICE_OUT_BLUETOOTH_SCO) == null) {
++            postSetCommunicationDeviceForClient(new CommunicationDeviceInfo(cb, attributionSource,
++                    new AudioDeviceAttributes(AudioSystem.DEVICE_OUT_BLE_HEADSET, ""),
++                    false, isPrivileged, false, eventSource));
 +        }
          postSetCommunicationDeviceForClient(new CommunicationDeviceInfo(
                  cb, attributionSource, new AudioDeviceAttributes(
@@ -399,3 +406,126 @@ index 5f1fd0756..baf7e276a 100644
          } catch (NullPointerException e) {
              Log.e(TAG, "Event: something went wrong, exception caught, e = " + e);
              mProximityState = PROXIMITY_UNKNOWN;
+diff --git a/services/core/java/com/android/server/policy/PhoneWindowManager.java b/services/core/java/com/android/server/policy/PhoneWindowManager.java
+index 03b8eb315..f98b4aa0a 100644
+--- a/services/core/java/com/android/server/policy/PhoneWindowManager.java
++++ b/services/core/java/com/android/server/policy/PhoneWindowManager.java
+@@ -491,6 +491,10 @@ public class PhoneWindowManager implements WindowManagerPolicy {
+     ActivityTaskManagerInternal mActivityTaskManagerInternal;
+     AutofillManagerInternal mAutofillManagerInternal;
+     InputManager mInputManager;
++
++    // nx789j: shoulder trigger (F7/F8) multi-touch injection when touch-map mode is enabled
++    private final boolean[] mNubiaTriggerDown = new boolean[2];
++    private long mNubiaTriggerDownTime;
+     InputManagerInternal mInputManagerInternal;
+     DreamManagerInternal mDreamManagerInternal;
+     PowerManagerInternal mPowerManagerInternal;
+@@ -5365,6 +5369,94 @@ public class PhoneWindowManager implements WindowManagerPolicy {
+     }
+ 
+     // TODO(b/117479243): handle it in InputPolicy
++    private boolean handleNubiaTriggerKey(int keyCode, boolean down, int repeatCount) {
++        if (SystemProperties.getInt("sys.nubia.trigger_map", 0) != 1) {
++            mNubiaTriggerDown[0] = false;
++            mNubiaTriggerDown[1] = false;
++            return false;
++        }
++        if (repeatCount > 0) {
++            return true;
++        }
++        int slot = (keyCode == KeyEvent.KEYCODE_F7) ? 0 : 1;
++        if (SystemProperties.getInt("sys.nubia.trigger_swap", 0) == 1) {
++            slot = 1 - slot;
++        }
++        if (mNubiaTriggerDown[slot] == down) {
++            return true;
++        }
++        final String raw = SystemProperties.get("sys.nubia.trigger_coords", "");
++        final String[] parts = raw.split(",");
++        if (parts.length != 4) {
++            return false;
++        }
++        final float[] xs = new float[2];
++        final float[] ys = new float[2];
++        try {
++            xs[0] = Float.parseFloat(parts[0]);
++            ys[0] = Float.parseFloat(parts[1]);
++            xs[1] = Float.parseFloat(parts[2]);
++            ys[1] = Float.parseFloat(parts[3]);
++        } catch (NumberFormatException e) {
++            return false;
++        }
++
++        final long now = SystemClock.uptimeMillis();
++        final boolean wasBoth = mNubiaTriggerDown[0] && mNubiaTriggerDown[1];
++        final boolean wasAny = mNubiaTriggerDown[0] || mNubiaTriggerDown[1];
++        final int action;
++        final int count;
++        final int singleSlot;
++        if (down) {
++            mNubiaTriggerDown[slot] = true;
++            if (!wasAny) {
++                mNubiaTriggerDownTime = now;
++                action = MotionEvent.ACTION_DOWN;
++                count = 1;
++                singleSlot = slot;
++            } else {
++                action = MotionEvent.ACTION_POINTER_DOWN
++                        | (slot << MotionEvent.ACTION_POINTER_INDEX_SHIFT);
++                count = 2;
++                singleSlot = 0;
++            }
++        } else {
++            if (wasBoth) {
++                action = MotionEvent.ACTION_POINTER_UP
++                        | (slot << MotionEvent.ACTION_POINTER_INDEX_SHIFT);
++                count = 2;
++                singleSlot = 0;
++            } else {
++                action = MotionEvent.ACTION_UP;
++                count = 1;
++                singleSlot = slot;
++            }
++            mNubiaTriggerDown[slot] = false;
++        }
++
++        final MotionEvent.PointerProperties[] props = new MotionEvent.PointerProperties[count];
++        final MotionEvent.PointerCoords[] coords = new MotionEvent.PointerCoords[count];
++        for (int i = 0; i < count; i++) {
++            final int id = (count == 2) ? i : singleSlot;
++            props[i] = new MotionEvent.PointerProperties();
++            props[i].id = id;
++            props[i].toolType = MotionEvent.TOOL_TYPE_FINGER;
++            coords[i] = new MotionEvent.PointerCoords();
++            coords[i].x = xs[id];
++            coords[i].y = ys[id];
++            coords[i].pressure = 1.0f;
++            coords[i].size = 1.0f;
++        }
++        final MotionEvent me = MotionEvent.obtain(
++                mNubiaTriggerDownTime, now, action, count, props, coords,
++                0, 0, 1.0f, 1.0f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0);
++        if (me != null) {
++            mInputManager.injectInputEvent(me, InputManager.INJECT_INPUT_EVENT_MODE_ASYNC);
++            me.recycle();
++        }
++        return true;
++    }
++
+     /** {@inheritDoc} */
+     @Override
+     public int interceptKeyBeforeQueueing(KeyEvent event, int policyFlags) {
+@@ -5408,6 +5500,12 @@ public class PhoneWindowManager implements WindowManagerPolicy {
+ 
+         final boolean interactive = (policyFlags & FLAG_INTERACTIVE) != 0;
+ 
++        if (interactive && (keyCode == KeyEvent.KEYCODE_F7 || keyCode == KeyEvent.KEYCODE_F8)) {
++            if (handleNubiaTriggerKey(keyCode, down, event.getRepeatCount())) {
++                return 0;
++            }
++        }
++
+         // Pre-basic policy based on interactive and pocket lock state.
+         if (mIsDeviceInPocket && (!interactive || mPocketLockShowing)) {
+             if (keyCode != KeyEvent.KEYCODE_POWER &&

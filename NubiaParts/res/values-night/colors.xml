@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="nx_surface_card">@android:color/system_neutral1_800</color>
+    <color name="nx_surface_tile">@android:color/system_neutral2_700</color>
+    <color name="nx_surface_tile_active">@android:color/system_accent1_700</color>
+    <color name="nx_text_primary">@android:color/system_neutral1_50</color>
+    <color name="nx_text_secondary">@android:color/system_neutral2_200</color>
+    <color name="nx_accent">@android:color/system_accent1_200</color>
+    <color name="nx_accent_on_tile">@android:color/system_accent1_100</color>
+</resources>

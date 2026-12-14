@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:title="@string/nav_perf_cooling_title">
+
+    <PreferenceCategory android:title="@string/perf_category">
+
+        <ListPreference
+            android:key="perf_mode"
+            android:title="@string/perf_mode_title"
+            android:entries="@array/perf_mode_entries"
+            android:entryValues="@array/perf_mode_values"
+            android:defaultValue="balanced"
+            app:useSimpleSummaryProvider="true" />
+
+        <Preference
+            android:key="perf_status"
+            android:title="@string/perf_status_title"
+            android:selectable="false"
+            android:persistent="false" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="@string/fan_category">
+
+        <SwitchPreferenceCompat
+            android:key="fan_manual"
+            android:title="@string/fan_manual_title"
+            android:summary="@string/fan_manual_summary"
+            android:defaultValue="false" />
+
+        <SeekBarPreference
+            android:key="fan_level"
+            android:title="@string/fan_level_title"
+            android:defaultValue="3"
+            android:max="5"
+            app:min="1"
+            app:showSeekBarValue="true" />
+
+        <SwitchPreferenceCompat
+            android:key="fan_games"
+            android:title="@string/fan_games_title"
+            android:summary="@string/fan_games_summary"
+            android:defaultValue="true" />
+
+        <SwitchPreferenceCompat
+            android:key="fan_charging"
+            android:title="@string/fan_charging_title"
+            android:summary="@string/fan_charging_summary"
+            android:defaultValue="true" />
+
+        <Preference
+            android:key="fan_status"
+            android:title="@string/fan_status_title"
+            android:selectable="false"
+            android:persistent="false" />
+
+    </PreferenceCategory>
+
+</PreferenceScreen>

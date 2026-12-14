@@ -140,7 +140,7 @@
 
     <!-- ===================== Wi-Fi ===================== -->
     <bool name="config_wifi_dual_band_support">true</bool>
-    <bool name="config_wifi_enable_wifi_firmware_debugging">true</bool>
+    <bool name="config_wifi_enable_wifi_firmware_debugging">false</bool>
 
     <!-- ===================== NFC =====================
          ST54J: st54jnfc.ko + st54jese.ko, HAL android.hardware.nfc-service-aidl -->

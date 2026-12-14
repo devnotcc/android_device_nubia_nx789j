@@ -16,6 +16,10 @@
 
     <!-- Restart into Debian (LinuxBoot) -->
     <uses-permission android:name="android.permission.REBOOT" />
+    <!-- Shoulder trigger touch-mapping overlay -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Notification LED pulse (RgbNotificationHelper) -->
+    <uses-permission android:name="android.permission.STATUS_BAR_SERVICE" />
 
     <application
         android:name=".PartsApp"

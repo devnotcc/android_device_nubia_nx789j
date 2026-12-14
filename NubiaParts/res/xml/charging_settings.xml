@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:title="@string/charge_category">
+
+    <ListPreference
+        android:key="charge_separation"
+        android:title="@string/charge_separation_title"
+        android:entries="@array/charge_separation_entries"
+        android:entryValues="@array/charge_separation_values"
+        android:defaultValue="off"
+        app:useSimpleSummaryProvider="true" />
+
+    <Preference
+        android:key="charge_status"
+        android:selectable="false"
+        android:persistent="false" />
+
+</PreferenceScreen>
