@@ -56,3 +56,32 @@ index 8ba2f97..7491a5f 100644
      /* Do not put the TBS CCID when not using Telecom for the VoIP calls. */
      auto ccid_contexts = group->GetMetadataContexts();
      if (IsInVoipCall() && !IsInCall()) {
+diff --git a/system/bta/le_audio/device_groups.cc b/system/bta/le_audio/device_groups.cc
+index 76bff04..202ab17 100644
+--- a/system/bta/le_audio/device_groups.cc
++++ b/system/bta/le_audio/device_groups.cc
+@@ -1696,6 +1696,24 @@ bool LeAudioDeviceGroup::CigConfiguration::AssignCisIds(LeAudioDevice* leAudioDe
+     return false;
+   }
+ 
++  /* A CIS belongs to one device. An ASE can keep the CIS ID it had before it left the stream (e.g.
++   * one earbud put back in the case without dropping the ACL) while that CIS has since gone to the
++   * other member. Reusing it would hand this device the other member's CIS handle, and creating the
++   * CIS then aborts the Bluetooth process in IsoManager::EstablishCis ("already connected"). This
++   * happened when the second earbud of a pair was put in during a call. Drop such stale IDs so the
++   * device gets a free CIS. */
++  for (auto* a = ase; a != nullptr; a = leAudioDevice->GetNextActiveAse(a)) {
++    if (a->cis_id == kInvalidCisId) {
++      continue;
++    }
++    if (a->cis_id >= cises.size() || (!cises[a->cis_id].addr.IsEmpty() &&
++                                      cises[a->cis_id].addr != leAudioDevice->address_)) {
++      log::warn("{}, ASE ID: {} had stale CIS ID: {}, owned by another device, reassigning",
++                leAudioDevice->address_, a->id, a->cis_id);
++      a->cis_id = kInvalidCisId;
++    }
++  }
++
+   for (; ase != nullptr; ase = leAudioDevice->GetNextActiveAse(ase)) {
+     uint8_t cis_id = kInvalidCisId;
+     /* CIS ID already set */
