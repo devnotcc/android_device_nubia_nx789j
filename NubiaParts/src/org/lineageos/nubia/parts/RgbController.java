@@ -119,6 +119,8 @@ public class RgbController {
     private String mActiveCustomMode = "off";
     private float mPhase;
     private long mFrameTick;
+    private long mInitTick;
+    private long mSlTick;
     private int mLastSolidColor = -1;
     private int mLastZoneHash = -1;
 
@@ -225,10 +227,9 @@ public class RgbController {
             mLastZoneHash = -1;
             mHandler.removeCallbacks(mInitPwmTask);
             mHandler.removeCallbacks(mAnimTick);
-            SystemProperties.set(PROP_PWM_INIT, "0");
-            SystemProperties.set(PROP_PWM_INIT, "1");
+            SystemProperties.set(PROP_PWM_INIT, Long.toString(++mInitTick));
             mActiveCustomMode = mode;
-            mHandler.postDelayed(mInitPwmTask, 220L);
+            mHandler.postDelayed(mInitPwmTask, 350L);
             return;
         }
 
@@ -265,8 +266,7 @@ public class RgbController {
             if (!mCustomRunning) {
                 return;
             }
-            SystemProperties.set(PROP_PWM_SL, "0");
-            SystemProperties.set(PROP_PWM_SL, "1");
+            SystemProperties.set(PROP_PWM_SL, Long.toString(++mSlTick));
             mPwmReady = true;
             if ("solid".equals(mActiveCustomMode)) {
                 int color = mPrefs.getInt(KEY_CUSTOM_COLOR, DEFAULT_CUSTOM_COLOR) & 0xFFFFFF;

@@ -47,6 +47,7 @@ public class TriggerController {
 
     private int mLastMode = -1;
     private int mLastSens = -1;
+    private long mCaliTick;
     private boolean mActive;
 
     TriggerController(Context context, SharedPreferences prefs) {
@@ -98,8 +99,7 @@ public class TriggerController {
     }
 
     boolean calibrate() {
-        SystemProperties.set(PROP_HW_CALI, "0");
-        SystemProperties.set(PROP_HW_CALI, "1");
+        SystemProperties.set(PROP_HW_CALI, Long.toString(++mCaliTick));
         return true;
     }
 
