@@ -529,3 +529,297 @@ index 03b8eb315..f98b4aa0a 100644
          // Pre-basic policy based on interactive and pocket lock state.
          if (mIsDeviceInPocket && (!interactive || mPocketLockShowing)) {
              if (keyCode != KeyEvent.KEYCODE_POWER &&
+diff --git a/services/core/java/com/android/server/spoof/AxSpoofManager.java b/services/core/java/com/android/server/spoof/AxSpoofManager.java
+index 544e76914..c47b49605 100644
+--- a/services/core/java/com/android/server/spoof/AxSpoofManager.java
++++ b/services/core/java/com/android/server/spoof/AxSpoofManager.java
+@@ -259,13 +259,14 @@ public class AxSpoofManager implements IAxSpoofManager {
+ 
+         mActivated = Settings.Secure.getIntForUser(
+                 mResolver, ACTIVATED_KEY, 0, UserHandle.USER_SYSTEM) != 0;
++        // NX789J: EvoX framework spoof PERMANENTLY DISABLED. The KSU module stack
++        // (TEESimulator-RS + PlayIntegrityFix) is the sole Play Integrity path; the
++        // framework spoof only stacked on top and broke it. Never arm, never watch Settings.
+         if (mActivated) {
+-            seedDefaultTargetsIfUnset();
+-            stagePifPropOverrides(getCached(Settings.Secure.SPOOF_PIF_CONFIG));
+-        } else {
+-            Log.i(TAG, "Spoofing off until Settings is opened for the first time");
+-            registerSettingsWatcher();
++            mActivated = false;
++            Settings.Secure.putIntForUser(mResolver, ACTIVATED_KEY, 0, UserHandle.USER_SYSTEM);
+         }
++        Log.i(TAG, "AxSpoof permanently disabled (NX789J build); not arming on Settings launch");
+ 
+         mPackageAddedReceiver = new BroadcastReceiver() {
+             @Override
+diff --git a/core/java/com/zte/feature/Feature.java b/core/java/com/zte/feature/Feature.java
+new file mode 100755
+index 000000000..bfef75528
+--- /dev/null
++++ b/core/java/com/zte/feature/Feature.java
+@@ -0,0 +1,71 @@
++/*
++ * SPDX-FileCopyrightText: The LineageOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.zte.feature;
++
++import android.os.SystemProperties;
++import android.text.TextUtils;
++
++import java.util.Locale;
++
++/**
++ * Minimal stand-in for the ZTE framework feature switch (com.zte.feature.Feature in the stock
++ * NX789J framework.jar). nubia apps such as the stock camera look it up by reflection, with keys
++ * that are the feature property names ("ro.vendor.feature.camera_under_screen_sensor") or short
++ * ZTE names ("ZTE_FEATURE_..."). Stock serves them from a cache filled by system_server; here they
++ * are read straight from the properties the stock vendor/odm images already set. Without the
++ * class every feature reads as off - for the camera that means, among others, no under-display
++ * camera mask.
++ *
++ * @hide
++ */
++public final class Feature {
++    private static final String PREFIX = "ro.vendor.feature.";
++
++    private Feature() {}
++
++    private static String lookup(String key) {
++        if (TextUtils.isEmpty(key)) return "";
++        String k = key.toLowerCase(Locale.ENGLISH);
++        String v = SystemProperties.get(k, "");
++        if (v.isEmpty() && !k.startsWith(PREFIX)) v = SystemProperties.get(PREFIX + k, "");
++        return v;
++    }
++
++    public static String get(String key) {
++        return lookup(key);
++    }
++
++    public static String get(String key, String def) {
++        String v = lookup(key);
++        return v.isEmpty() ? def : v;
++    }
++
++    public static boolean getBoolean(String key, boolean def) {
++        String v = lookup(key);
++        if (v.isEmpty()) return def;
++        if ("1".equals(v) || "true".equalsIgnoreCase(v) || "y".equalsIgnoreCase(v)
++                || "yes".equalsIgnoreCase(v) || "on".equalsIgnoreCase(v)) return true;
++        if ("0".equals(v) || "false".equalsIgnoreCase(v) || "n".equalsIgnoreCase(v)
++                || "no".equalsIgnoreCase(v) || "off".equalsIgnoreCase(v)) return false;
++        return def;
++    }
++
++    public static int getInt(String key, int def) {
++        try {
++            return Integer.decode(lookup(key));
++        } catch (NumberFormatException e) {
++            return def;
++        }
++    }
++
++    public static long getLong(String key, long def) {
++        try {
++            return Long.decode(lookup(key));
++        } catch (NumberFormatException e) {
++            return def;
++        }
++    }
++}
+diff --git a/media/java/android/media/audiofx/DtsAudio.java b/media/java/android/media/audiofx/DtsAudio.java
+new file mode 100755
+index 000000000..1d6c254f6
+--- /dev/null
++++ b/media/java/android/media/audiofx/DtsAudio.java
+@@ -0,0 +1,187 @@
++/*
++ * SPDX-FileCopyrightText: The LineageOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package android.media.audiofx;
++
++import android.app.ActivityThread;
++import android.app.Application;
++import android.media.AudioDeviceCallback;
++import android.media.AudioDeviceInfo;
++import android.media.AudioManager;
++import android.os.Handler;
++import android.os.Looper;
++import android.util.Log;
++
++import java.util.UUID;
++
++/**
++ * Thin AudioEffect wrapper used by the nubia/ZTE DTS:X Ultra app (com.dts.dtsxultra), which
++ * looks this class up by reflection. Same shape as the class in the stock NX789J framework:
++ * it only exposes the AudioEffect constructor and raw parameter calls.
++ *
++ * @hide
++ */
++public class DtsAudio extends AudioEffect {
++    private static final String TAG = DtsAudio.class.getSimpleName();
++
++    // The app asks for audio session -22, which only nubia's modified AudioFlinger accepts (its
++    // DTS hook runs in the mixer). AOSP AudioFlinger rejects it ("invalid sessionId"), so map it
++    // to the global output mix, where the vendor "DTS Audio" effect (libdtsaudioaidl) runs.
++    private static final int NUBIA_DTS_SESSION = -22;
++    private static final int OUTPUT_MIX_SESSION = 0;
++
++    // the app's context may not exist yet when the effect is created early in its start
++    private static final int SETUP_TRIES = 30;
++    private static final long SETUP_RETRY_MS = 1000;
++
++    private final Handler mHandler = new Handler(Looper.getMainLooper());
++    private AudioManager mAudioManager;
++    private AudioDeviceCallback mDeviceCallback;
++    private boolean mReleased;
++
++    public DtsAudio(UUID type, UUID uuid, int priority, int audioSession) {
++        super(type, uuid, priority,
++                audioSession == NUBIA_DTS_SESSION ? OUTPUT_MIX_SESSION
++                        : audioSession);
++        if (audioSession == NUBIA_DTS_SESSION) {
++            startRouteTracking(SETUP_TRIES);
++        }
++    }
++
++    /**
++     * nubia's AudioFlinger runs its session -22 hook by itself and only for the routes DTS is
++     * tuned for; the app never calls setEnabled(), it only switches DTS with its own parameter.
++     * On the output mix the effect must be enabled or AudioFlinger never feeds it audio (quiet
++     * speakers), but the global music effect follows music to every output, and its speaker
++     * tuning ruins headphones (no bass, thin): Bluetooth, and wired and USB as well (3.5 mm
++     * headphones sounded far thinner than without DTS). The app marks Bluetooth as a route DTS
++     * must not process (disable_route_bluetooth) but cannot see the route on this ROM. So:
++     * enabled only while no external audio output is connected, i.e. only for the speaker.
++     *
++     * Until the route is known the effect is enabled (the speaker case). Any failure is logged
++     * and leaves DTS as it is: a silent failure here once left DTS on for headphones.
++     */
++    private void startRouteTracking(int triesLeft) {
++        if (mReleased) return;
++        try {
++            Application app = ActivityThread.currentApplication();
++            mAudioManager = app != null ? app.getSystemService(AudioManager.class) : null;
++            if (mAudioManager == null) {
++                if (triesLeft == SETUP_TRIES) {
++                    enable(true, "route not known yet");
++                }
++                if (triesLeft > 1) {
++                    mHandler.postDelayed(() -> startRouteTracking(triesLeft - 1), SETUP_RETRY_MS);
++                } else {
++                    Log.w(TAG, "no AudioManager; DTS stays enabled on every route");
++                }
++                return;
++            }
++            mDeviceCallback = new AudioDeviceCallback() {
++                @Override
++                public void onAudioDevicesAdded(AudioDeviceInfo[] added) {
++                    updateEnabled();
++                }
++
++                @Override
++                public void onAudioDevicesRemoved(AudioDeviceInfo[] removed) {
++                    updateEnabled();
++                }
++            };
++            // the callback fires once at registration with the devices already connected
++            mAudioManager.registerAudioDeviceCallback(mDeviceCallback, mHandler);
++            updateEnabled();
++        } catch (RuntimeException e) {
++            Log.w(TAG, "route tracking failed; DTS stays as it is", e);
++        }
++    }
++
++    /** Outputs music moves to when they connect, which DTS's speaker tuning must not process. */
++    private static boolean isExternalOutput(int type) {
++        switch (type) {
++            case AudioDeviceInfo.TYPE_BLUETOOTH_A2DP:
++            case AudioDeviceInfo.TYPE_BLUETOOTH_SCO:
++            case AudioDeviceInfo.TYPE_BLE_HEADSET:
++            case AudioDeviceInfo.TYPE_BLE_SPEAKER:
++            case AudioDeviceInfo.TYPE_BLE_BROADCAST:
++            case AudioDeviceInfo.TYPE_HEARING_AID:
++            case AudioDeviceInfo.TYPE_WIRED_HEADSET:
++            case AudioDeviceInfo.TYPE_WIRED_HEADPHONES:
++            case AudioDeviceInfo.TYPE_LINE_ANALOG:
++            case AudioDeviceInfo.TYPE_LINE_DIGITAL:
++            case AudioDeviceInfo.TYPE_AUX_LINE:
++            case AudioDeviceInfo.TYPE_USB_HEADSET:
++            case AudioDeviceInfo.TYPE_USB_DEVICE:
++            case AudioDeviceInfo.TYPE_USB_ACCESSORY:
++            case AudioDeviceInfo.TYPE_HDMI:
++            case AudioDeviceInfo.TYPE_HDMI_ARC:
++            case AudioDeviceInfo.TYPE_HDMI_EARC:
++            case AudioDeviceInfo.TYPE_DOCK:
++            case AudioDeviceInfo.TYPE_DOCK_ANALOG:
++                return true;
++            default:
++                return false;
++        }
++    }
++
++    private void updateEnabled() {
++        if (mAudioManager == null || mReleased) return;
++        try {
++            AudioDeviceInfo external = null;
++            for (AudioDeviceInfo d : mAudioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
++                if (isExternalOutput(d.getType())) {
++                    external = d;
++                    break;
++                }
++            }
++            enable(external == null, external == null ? "speaker only"
++                    : "external audio output connected (type " + external.getType() + ")");
++        } catch (RuntimeException e) {
++            Log.w(TAG, "route check failed; DTS stays as it is", e);
++        }
++    }
++
++    private void enable(boolean on, String why) {
++        try {
++            if (hasControl() && getEnabled() != on) {
++                super.setEnabled(on);
++                Log.i(TAG, why + ": DTS " + (on ? "on" : "off"));
++            }
++        } catch (IllegalStateException e) {
++            // released meanwhile
++        }
++    }
++
++    @Override
++    public void release() {
++        mReleased = true;
++        mHandler.removeCallbacksAndMessages(null);
++        if (mAudioManager != null && mDeviceCallback != null) {
++            mAudioManager.unregisterAudioDeviceCallback(mDeviceCallback);
++            mDeviceCallback = null;
++        }
++        super.release();
++    }
++
++    @Override
++    public int setEnabled(boolean enabled) {
++        return super.setEnabled(enabled);
++    }
++
++    @Override
++    public boolean getEnabled() {
++        return super.getEnabled();
++    }
++
++    @Override
++    public int setParameter(byte[] param, byte[] value) {
++        return super.setParameter(param, value);
++    }
++
++    @Override
++    public int getParameter(byte[] param, byte[] value) {
++        return super.getParameter(param, value);
++    }
++}

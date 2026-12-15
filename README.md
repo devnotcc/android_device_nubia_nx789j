@@ -18,12 +18,12 @@ repo init -u https://github.com/Evolution-X/manifest -b cnb --git-lfs
 curl -o .repo/manifests/pinned.xml https://raw.githubusercontent.com/devnotcc/android_device_nubia_nx789j/cnb/patches/evox/evox-manifest-pinned.xml
 repo init -m pinned.xml
 repo sync -c -j8
-git clone https://github.com/devnotcc/android_device_nubia_nx789j device/nubia/nx789j
+git clone -b cnb https://github.com/devnotcc/android_device_nubia_nx789j device/nubia/nx789j
 git clone https://github.com/devnotcc/android_vendor_nubia_nx789j vendor/nubia/nx789j
 ```
 
 Apply the ROM changes in `patches/evox/` (each `<project>.diff` is a `git diff` against the
-revision in the pinned manifest; `_` stands for `/`):
+revision in the pinned manifest, new files included; `_` stands for `/`):
 
 ```bash
 for p in build/soong device/lineage/sepolicy frameworks/base frameworks/native \
@@ -48,6 +48,39 @@ lunch lineage_nx789j-cp2a-user
 m evolution
 ```
 
+## Building LineageOS
+
+The same device tree and vendor repository; only the ROM source and its patch set differ.
+
+```bash
+repo init -u https://github.com/LineageOS/android.git -b lineage-24.0 --git-lfs
+curl -o .repo/manifests/pinned.xml https://raw.githubusercontent.com/devnotcc/android_device_nubia_nx789j/cnb/patches/lineage/lineage-manifest-pinned.xml
+repo init -m pinned.xml
+repo sync -c -j8
+git clone -b cnb https://github.com/devnotcc/android_device_nubia_nx789j device/nubia/nx789j
+git clone https://github.com/devnotcc/android_vendor_nubia_nx789j vendor/nubia/nx789j
+# only for the build with Google apps:
+git clone -b cinnamonbun https://gitlab.com/MindTheGapps/vendor_gapps.git vendor/gapps
+
+for p in build/soong device/lineage/sepolicy frameworks/base frameworks/native \
+         packages/modules/Bluetooth vendor/apn; do
+  git -C $p apply "$PWD/device/nubia/nx789j/patches/lineage/$(echo $p | tr / _).diff"
+done
+```
+
+Copy the two stock apps as above, then:
+
+```bash
+. build/envsetup.sh
+lunch lineage_nx789j-cp2a-user
+m bacon
+```
+
+`device.mk` pulls in Google apps only when `vendor/gapps` exists, so leaving it out gives the
+build without them. LineageOS has no Evolution X spoofing framework or pocket mode, so the
+patches for those (and the extra charging details on the lock screen) are only in
+`patches/evox/`.
+
 `extract-files.py` regenerates `vendor/nubia/nx789j` from a stock dump if you'd rather not use the
 vendor repository.
 
@@ -61,8 +94,8 @@ vendor repository.
 - `sepolicy/`, `rootdir/`, `properties/`: the usual.
 - `prebuilts/`: the kernel `Image` (built from the kernel repository above; it is the same
   binary the installer flashes), the stock `dtb`/`dtbo` and the vendor module load lists.
-- `patches/evox/`: every change made to Evolution X source outside this tree, plus the pinned
-  manifest of the published build.
+- `patches/evox/`, `patches/lineage/`: every change made to Evolution X / LineageOS source
+  outside this tree (new files included), plus the pinned manifest of the published builds.
 
 `BRINGUP_NOTES.md` is the original bring-up write-up and explains where the board values came
 from.

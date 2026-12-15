@@ -1,0 +1,58 @@
+diff --git a/system/bta/le_audio/client.cc b/system/bta/le_audio/client.cc
+index 8ba2f97..7491a5f 100644
+--- a/system/bta/le_audio/client.cc
++++ b/system/bta/le_audio/client.cc
+@@ -3853,6 +3853,32 @@ public:
+     BTA_GATTC_DeregisterForNotifications(gatt_if_, leAudioDevice->address_, ase_it->hdls.val_hdl);
+   }
+ 
++  static bool IsCodecCompatibleWithRunningStream(LeAudioDeviceGroup* group,
++                                                  const bluetooth::le_audio::types::AudioSetConfiguration& conf) {
++    for (auto direction : {bluetooth::le_audio::types::kLeAudioDirectionSink,
++                           bluetooth::le_audio::types::kLeAudioDirectionSource}) {
++      const auto& params = group->stream_conf.stream_params.get(direction);
++      if (params.num_of_devices == 0) {
++        continue;
++      }
++      const auto& running = params.stream_config;
++      for (const auto& ent : conf.confs.get(direction)) {
++        const auto& core = ent.codec.params.GetAsCoreCodecConfig();
++        if ((core.sampling_frequency && running.sampling_frequency_hz &&
++             core.GetSamplingFrequencyHz() != running.sampling_frequency_hz) ||
++            (core.frame_duration && running.frame_duration_us &&
++             core.GetFrameDurationUs() != running.frame_duration_us) ||
++            (core.octets_per_codec_frame && running.octets_per_codec_frame &&
++             *core.octets_per_codec_frame != running.octets_per_codec_frame) ||
++            (core.codec_frames_blocks_per_sdu && running.codec_frames_blocks_per_sdu &&
++             *core.codec_frames_blocks_per_sdu != running.codec_frames_blocks_per_sdu)) {
++          return false;
++        }
++      }
++    }
++    return true;
++  }
++
+   void AttachToStreamingGroupIfNeeded(LeAudioDevice* leAudioDevice) {
+     if (leAudioDevice->group_id_ != active_group_id_) {
+       log::info("group  {} is not streaming. Nothing to do", leAudioDevice->group_id_);
+@@ -3916,6 +3942,20 @@ public:
+       }
+     }
+ 
++    /* With this member added the group may need a different codec setting than the one the
++     * other member(s) are streaming now (e.g. one earbud alone on 155 octets per frame, the pair
++     * on 120). AttachToStream would configure only the new member, and adding its CIS then trips
++     * the octets-per-frame assert in the state machine, which aborts the Bluetooth process.
++     * Reconfigure the whole group instead. */
++    group->InvalidateCachedConfigurations();
++    auto attach_conf = group->GetConfiguration(group->GetConfigurationContextType());
++    if (attach_conf && !IsCodecCompatibleWithRunningStream(group, *attach_conf)) {
++      log::info("{} needs a different codec setting than the running stream, reconfiguring",
++                leAudioDevice->address_);
++      initReconfiguration(group, group->GetConfigurationContextType());
++      return;
++    }
++
+     /* Do not put the TBS CCID when not using Telecom for the VoIP calls. */
+     auto ccid_contexts = group->GetMetadataContexts();
+     if (IsInVoipCall() && !IsInCall()) {

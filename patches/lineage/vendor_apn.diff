@@ -1,0 +1,13 @@
+diff --git a/upstream/apns-conf.xml b/upstream/apns-conf.xml
+index 459e4a6..dcd7d8b 100644
+--- a/upstream/apns-conf.xml
++++ b/upstream/apns-conf.xml
+@@ -8771,7 +8771,7 @@
+         apn="live.vodafone.com"
+         authtype="0"
+         carrier_id="2391"
+-        type="default,supl,xcap"
++        type="default,supl,xcap,dun"
+     />
+     <apn
+         mcc="226"

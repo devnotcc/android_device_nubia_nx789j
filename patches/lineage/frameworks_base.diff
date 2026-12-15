@@ -1,0 +1,680 @@
+diff --git a/packages/SystemUI/src/com/android/systemui/biometrics/domain/interactor/UdfpsOverlayInteractor.kt b/packages/SystemUI/src/com/android/systemui/biometrics/domain/interactor/UdfpsOverlayInteractor.kt
+index 3d7170daa..1318e48dd 100644
+--- a/packages/SystemUI/src/com/android/systemui/biometrics/domain/interactor/UdfpsOverlayInteractor.kt
++++ b/packages/SystemUI/src/com/android/systemui/biometrics/domain/interactor/UdfpsOverlayInteractor.kt
+@@ -17,6 +17,8 @@
+ package com.android.systemui.biometrics.domain.interactor
+ 
+ import android.content.Context
++import android.content.Intent
++import android.os.UserHandle
+ import android.hardware.fingerprint.FingerprintManager
+ import android.util.Log
+ import android.view.MotionEvent
+@@ -95,6 +97,28 @@ constructor(
+             Log.d(TAG, "setIgnoreDisplayTouches not set, UDFPS not supported")
+         }
+         _shouldHandleTouches.value = shouldHandle
++        notifyDeviceUdfps(shouldHandle)
++    }
++
++    /**
++     * nubia NX789J: the optical sensor's illumination and capture handshake are
++     * driven by the device's NubiaUdfps service, not by this overlay, so tell it
++     * whether the UDFPS affordance is live (lockscreen icon shown, not bouncer /
++     * shade / dialog; or an enroll / BiometricPrompt overlay). Receiver requires
++     * STATUS_BAR_SERVICE, so only SystemUI can send this.
++     */
++    private fun notifyDeviceUdfps(shouldHandle: Boolean) {
++        try {
++            context.sendBroadcastAsUser(
++                Intent("org.lineageos.nubia.udfps.HANDLE_TOUCHES")
++                    .setPackage("org.lineageos.nubia.udfps")
++                    .addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY)
++                    .putExtra("handle", shouldHandle),
++                UserHandle.SYSTEM,
++            )
++        } catch (e: RuntimeException) {
++            Log.w(TAG, "notifyDeviceUdfps failed", e)
++        }
+     }
+ 
+     private var _shouldHandleTouches = MutableStateFlow(true)
+diff --git a/packages/SystemUI/src/com/android/systemui/doze/DozeUi.java b/packages/SystemUI/src/com/android/systemui/doze/DozeUi.java
+index 8489fd8ee..4c74476ea 100644
+--- a/packages/SystemUI/src/com/android/systemui/doze/DozeUi.java
++++ b/packages/SystemUI/src/com/android/systemui/doze/DozeUi.java
+@@ -17,16 +17,22 @@
+ package com.android.systemui.doze;
+ 
+ import static com.android.systemui.doze.DozeMachine.State.DOZE;
++import static com.android.systemui.doze.DozeMachine.State.DOZE_AOD;
+ import static com.android.systemui.doze.DozeMachine.State.DOZE_AOD_PAUSED;
+ import static com.android.systemui.doze.DozeMachine.State.DOZE_SUSPEND_TRIGGERS;
+ import static com.android.systemui.doze.DozeMachine.State.FINISH;
+ 
+ import android.app.AlarmManager;
++import android.content.BroadcastReceiver;
+ import android.content.Context;
++import android.content.Intent;
++import android.content.IntentFilter;
++import android.os.BatteryManager;
+ import android.os.Handler;
+ import android.os.SystemClock;
+ import android.text.format.Formatter;
+ import android.util.Log;
++import android.view.Display;
+ 
+ import androidx.annotation.AnyThread;
+ import androidx.annotation.VisibleForTesting;
+@@ -34,6 +40,7 @@ import androidx.annotation.VisibleForTesting;
+ import com.android.systemui.dagger.qualifiers.Background;
+ import com.android.systemui.dagger.qualifiers.Main;
+ import com.android.systemui.doze.dagger.DozeScope;
++import com.android.systemui.doze.dagger.WrappedService;
+ import com.android.systemui.statusbar.phone.DozeParameters;
+ import com.android.systemui.util.AlarmTimeout;
+ import com.android.systemui.util.concurrency.DelayableExecutor;
+@@ -50,6 +57,9 @@ import javax.inject.Inject;
+ @DozeScope
+ public class DozeUi implements DozeMachine.Part {
+     private static final long TIME_TICK_DEADLINE_MILLIS = 90 * 1000; // 1.5min
++    // In STATE_DOZE_SUSPEND the compositor stops pushing frames, so the AOD clock would freeze.
++    // On each time tick the display goes to STATE_DOZE for this long to show the new frame.
++    private static final long SUSPEND_REFRESH_MILLIS = 700;
+     private final Context mContext;
+     private final DozeHost mHost;
+     private final Handler mHandler;
+@@ -61,6 +71,11 @@ public class DozeUi implements DozeMachine.Part {
+     private final DozeParameters mDozeParameters;
+     private final DozeLog mDozeLog;
+     private final DelayableExecutor mBgExecutor;
++    private final DozeMachine.Service mDozeService;
++    // Last battery level / plug state drawn on AOD; -1 = unknown.
++    private int mAodBatteryLevel = -1;
++    private int mAodPlugged = -1;
++    private boolean mBatteryReceiverRegistered;
+     private volatile long mLastTimeTickElapsed = 0;
+     // If time tick is scheduled and there's not a pending runnable to cancel:
+     private volatile boolean mTimeTickScheduled;
+@@ -82,7 +97,8 @@ public class DozeUi implements DozeMachine.Part {
+             @Background Handler bgHandler,
+             DozeParameters params,
+             @Background DelayableExecutor bgExecutor,
+-            DozeLog dozeLog) {
++            DozeLog dozeLog,
++            @WrappedService DozeMachine.Service dozeService) {
+         mContext = context;
+         mWakeLock = wakeLock;
+         mHost = host;
+@@ -92,6 +108,7 @@ public class DozeUi implements DozeMachine.Part {
+         mDozeParameters = params;
+         mTimeTicker = new AlarmTimeout(alarmManager, this::onTimeTick, "doze_time_tick", bgHandler);
+         mDozeLog = dozeLog;
++        mDozeService = dozeService;
+     }
+ 
+     @Override
+@@ -166,6 +183,7 @@ public class DozeUi implements DozeMachine.Part {
+                 unscheduleTimeTick();
+                 break;
+         }
++        setBatteryRefreshEnabled(newState == DOZE_AOD);
+         updateAnimateWakeup(newState);
+     }
+ 
+@@ -241,10 +259,65 @@ public class DozeUi implements DozeMachine.Part {
+     private void onTimeTick() {
+         verifyLastTimeTick();
+ 
+-        // Keep wakelock until a frame has been pushed.
+-        mHandler.post(mWakeLock.wrap(mHost::dozeTimeTick));
++        if (mDozeParameters.getDozeSuspendDisplayStateSupported()) {
++            refreshSuspendedFrame();
++        } else {
++            // Keep wakelock until a frame has been pushed.
++            mHandler.post(mWakeLock.wrap(mHost::dozeTimeTick));
++        }
+ 
+         mTimeTickScheduled = false;
+         scheduleTimeTick();
+     }
++
++    /**
++     * Push one new AOD frame while the display sits in STATE_DOZE_SUSPEND (which shows the
++     * last frame only): STATE_DOZE for SUSPEND_REFRESH_MILLIS, then back to suspend.
++     */
++    @AnyThread
++    private void refreshSuspendedFrame() {
++        mWakeLock.acquire("DozeUi.suspendRefresh");
++        mHandler.post(() -> {
++            final boolean suspended = mMachine != null && mMachine.getState() == DOZE_AOD;
++            if (suspended) mDozeService.setDozeScreenState(Display.STATE_DOZE);
++            mHost.dozeTimeTick();
++            mHandler.postDelayed(() -> {
++                if (suspended && mMachine.getState() == DOZE_AOD) {
++                    mDozeService.setDozeScreenState(Display.STATE_DOZE_SUSPEND);
++                }
++                mWakeLock.release("DozeUi.suspendRefresh");
++            }, suspended ? SUSPEND_REFRESH_MILLIS : 0);
++        });
++    }
++
++    // Battery percentage and charger state on AOD would otherwise only change on the minute
++    // tick. Redraw on level / plug changes only (BATTERY_CHANGED also fires for every
++    // voltage, current or temperature change, which would keep the display awake while
++    // charging).
++    private final BroadcastReceiver mBatteryReceiver = new BroadcastReceiver() {
++        @Override
++        public void onReceive(Context context, Intent intent) {
++            final int level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
++            final int plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1);
++            final boolean changed = mAodBatteryLevel != -1
++                    && (level != mAodBatteryLevel || plugged != mAodPlugged);
++            mAodBatteryLevel = level;
++            mAodPlugged = plugged;
++            if (changed) refreshSuspendedFrame();
++        }
++    };
++
++    private void setBatteryRefreshEnabled(boolean enabled) {
++        if (!mDozeParameters.getDozeSuspendDisplayStateSupported()) return;
++        if (enabled == mBatteryReceiverRegistered) return;
++        mBatteryReceiverRegistered = enabled;
++        if (enabled) {
++            mAodBatteryLevel = -1;
++            mAodPlugged = -1;
++            mContext.registerReceiver(mBatteryReceiver,
++                    new IntentFilter(Intent.ACTION_BATTERY_CHANGED), null, mHandler);
++        } else {
++            mContext.unregisterReceiver(mBatteryReceiver);
++        }
++    }
+ }
+diff --git a/services/core/java/com/android/server/audio/AudioDeviceBroker.java b/services/core/java/com/android/server/audio/AudioDeviceBroker.java
+index 07c9ab854..4d0721560 100644
+--- a/services/core/java/com/android/server/audio/AudioDeviceBroker.java
++++ b/services/core/java/com/android/server/audio/AudioDeviceBroker.java
+@@ -1264,17 +1264,52 @@ public class AudioDeviceBroker {
+         if (AudioService.DEBUG_COMM_RTE) {
+             Log.v(TAG, "startBluetoothScoForClient, uid: " + attributionSource.getUid());
+         }
++        final AudioDeviceAttributes leDevice = getLeAudioDeviceInsteadOfSco();
++        if (leDevice != null) {
++            Log.i(TAG, "startBluetoothScoForClient: no HFP headset, using LE Audio for uid: "
++                    + attributionSource.getUid());
++            postSetCommunicationDeviceForClient(new CommunicationDeviceInfo(cb, attributionSource,
++                    leDevice, true, isPrivileged, false, eventSource));
++            postBroadcastScoConnectionState(AudioManager.SCO_AUDIO_STATE_CONNECTED);
++            return;
++        }
+         postSetCommunicationDeviceForClient(new CommunicationDeviceInfo(cb, attributionSource,
+                 new AudioDeviceAttributes(AudioSystem.DEVICE_OUT_BLUETOOTH_SCO, ""),
+                 true, isPrivileged, false, eventSource));
+     }
+ 
++    /**
++     * Headsets connected over LE Audio only (no HFP) cannot bring up SCO, so the legacy
++     * startBluetoothSco() used by many VoIP apps (WhatsApp) failed and the call stayed on the
++     * speaker. Return the LE Audio headset to use instead, or null when an HFP headset exists.
++     */
++    private @Nullable AudioDeviceAttributes getLeAudioDeviceInsteadOfSco() {
++        if (mDeviceInventory.getDeviceOfType(AudioSystem.DEVICE_OUT_BLUETOOTH_SCO) != null) {
++            return null;
++        }
++        return mDeviceInventory.getDeviceOfType(AudioSystem.DEVICE_OUT_BLE_HEADSET);
++    }
++
+     /*package*/ void stopBluetoothScoForClient(IBinder cb,
+             @NonNull AttributionSource attributionSource, boolean isPrivileged,
+             @NonNull String eventSource) {
+         if (AudioService.DEBUG_COMM_RTE) {
+             Log.v(TAG, "stopBluetoothScoForClient, uid: " + attributionSource.getUid());
+         }
++        final AudioDeviceAttributes leDevice = getLeAudioDeviceInsteadOfSco();
++        if (leDevice != null) {
++            postSetCommunicationDeviceForClient(new CommunicationDeviceInfo(cb, attributionSource,
++                    leDevice, false, isPrivileged, false, eventSource));
++            postBroadcastScoConnectionState(AudioManager.SCO_AUDIO_STATE_DISCONNECTED);
++            return;
++        }
++        // If an LE Audio headset disconnected mid-call, clear any lingering BLE_HEADSET
++        // communication route as well so audio never gets stuck on a dead BLE device.
++        if (mDeviceInventory.getDeviceOfType(AudioSystem.DEVICE_OUT_BLUETOOTH_SCO) == null) {
++            postSetCommunicationDeviceForClient(new CommunicationDeviceInfo(cb, attributionSource,
++                    new AudioDeviceAttributes(AudioSystem.DEVICE_OUT_BLE_HEADSET, ""),
++                    false, isPrivileged, false, eventSource));
++        }
+         postSetCommunicationDeviceForClient(new CommunicationDeviceInfo(
+                 cb, attributionSource, new AudioDeviceAttributes(
+                                               AudioSystem.DEVICE_OUT_BLUETOOTH_SCO, ""),
+diff --git a/services/core/java/com/android/server/input/InputManagerService.java b/services/core/java/com/android/server/input/InputManagerService.java
+index fae546b85..03e19f257 100644
+--- a/services/core/java/com/android/server/input/InputManagerService.java
++++ b/services/core/java/com/android/server/input/InputManagerService.java
+@@ -472,6 +472,14 @@ public class InputManagerService extends IInputManager.Stub
+     public static final int SW_CAMERA_LENS_COVER_BIT = 1 << SW_CAMERA_LENS_COVER;
+     public static final int SW_MUTE_DEVICE_BIT = 1 << SW_MUTE_DEVICE;
+ 
++    // nx789j: the RedMagic side slider (gpio-keys_nubia) reports itself as switch
++    // 0x0f (SW_PEN_INSERTED in the kernel headers). Nothing in AOSP consumes it, so
++    // forward it to the device parts app (NubiaParts), which owns the slider action.
++    private static final int SW_NUBIA_GAME_KEY_BIT = 1 << 0x0f;
++    private static final String NUBIA_PARTS_PACKAGE = "org.lineageos.nubia.parts";
++    private static final String ACTION_NUBIA_GAME_SWITCH =
++            "org.lineageos.nubia.parts.GAME_SWITCH";
++
+     // The following are layer numbers used for z-ordering the input overlay layers on the display.
+     // This is used for ordering layers inside {@code DisplayContent#getInputOverlayLayer()}.
+     //
+@@ -2586,6 +2594,17 @@ public class InputManagerService extends IInputManager.Stub
+             }
+         }
+ 
++        if ((switchMask & SW_NUBIA_GAME_KEY_BIT) != 0) {
++            final boolean on = (switchValues & SW_NUBIA_GAME_KEY_BIT) != 0;
++            mHandler.post(() -> mContext.sendBroadcastAsUser(
++                    new Intent(ACTION_NUBIA_GAME_SWITCH)
++                            .setPackage(NUBIA_PARTS_PACKAGE)
++                            .addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY
++                                    | Intent.FLAG_RECEIVER_FOREGROUND)
++                            .putExtra("on", on),
++                    UserHandle.SYSTEM));
++        }
++
+         if ((switchMask & SW_CAMERA_LENS_COVER_BIT) != 0) {
+             final boolean lensCovered = ((switchValues & SW_CAMERA_LENS_COVER_BIT) != 0);
+             mWindowManagerCallbacks.notifyCameraLensCoverSwitchChanged(whenNanos, lensCovered);
+diff --git a/services/core/java/com/android/server/policy/PhoneWindowManager.java b/services/core/java/com/android/server/policy/PhoneWindowManager.java
+index e17c6ae56..fc321b698 100644
+--- a/services/core/java/com/android/server/policy/PhoneWindowManager.java
++++ b/services/core/java/com/android/server/policy/PhoneWindowManager.java
+@@ -480,6 +480,10 @@ public class PhoneWindowManager implements WindowManagerPolicy {
+     ActivityTaskManagerInternal mActivityTaskManagerInternal;
+     AutofillManagerInternal mAutofillManagerInternal;
+     InputManager mInputManager;
++
++    // nx789j: shoulder trigger (F7/F8) multi-touch injection when touch-map mode is enabled
++    private final boolean[] mNubiaTriggerDown = new boolean[2];
++    private long mNubiaTriggerDownTime;
+     InputManagerInternal mInputManagerInternal;
+     DreamManagerInternal mDreamManagerInternal;
+     PowerManagerInternal mPowerManagerInternal;
+@@ -5034,6 +5038,94 @@ public class PhoneWindowManager implements WindowManagerPolicy {
+     }
+ 
+     // TODO(b/117479243): handle it in InputPolicy
++    private boolean handleNubiaTriggerKey(int keyCode, boolean down, int repeatCount) {
++        if (SystemProperties.getInt("sys.nubia.trigger_map", 0) != 1) {
++            mNubiaTriggerDown[0] = false;
++            mNubiaTriggerDown[1] = false;
++            return false;
++        }
++        if (repeatCount > 0) {
++            return true;
++        }
++        int slot = (keyCode == KeyEvent.KEYCODE_F7) ? 0 : 1;
++        if (SystemProperties.getInt("sys.nubia.trigger_swap", 0) == 1) {
++            slot = 1 - slot;
++        }
++        if (mNubiaTriggerDown[slot] == down) {
++            return true;
++        }
++        final String raw = SystemProperties.get("sys.nubia.trigger_coords", "");
++        final String[] parts = raw.split(",");
++        if (parts.length != 4) {
++            return false;
++        }
++        final float[] xs = new float[2];
++        final float[] ys = new float[2];
++        try {
++            xs[0] = Float.parseFloat(parts[0]);
++            ys[0] = Float.parseFloat(parts[1]);
++            xs[1] = Float.parseFloat(parts[2]);
++            ys[1] = Float.parseFloat(parts[3]);
++        } catch (NumberFormatException e) {
++            return false;
++        }
++
++        final long now = SystemClock.uptimeMillis();
++        final boolean wasBoth = mNubiaTriggerDown[0] && mNubiaTriggerDown[1];
++        final boolean wasAny = mNubiaTriggerDown[0] || mNubiaTriggerDown[1];
++        final int action;
++        final int count;
++        final int singleSlot;
++        if (down) {
++            mNubiaTriggerDown[slot] = true;
++            if (!wasAny) {
++                mNubiaTriggerDownTime = now;
++                action = MotionEvent.ACTION_DOWN;
++                count = 1;
++                singleSlot = slot;
++            } else {
++                action = MotionEvent.ACTION_POINTER_DOWN
++                        | (slot << MotionEvent.ACTION_POINTER_INDEX_SHIFT);
++                count = 2;
++                singleSlot = 0;
++            }
++        } else {
++            if (wasBoth) {
++                action = MotionEvent.ACTION_POINTER_UP
++                        | (slot << MotionEvent.ACTION_POINTER_INDEX_SHIFT);
++                count = 2;
++                singleSlot = 0;
++            } else {
++                action = MotionEvent.ACTION_UP;
++                count = 1;
++                singleSlot = slot;
++            }
++            mNubiaTriggerDown[slot] = false;
++        }
++
++        final MotionEvent.PointerProperties[] props = new MotionEvent.PointerProperties[count];
++        final MotionEvent.PointerCoords[] coords = new MotionEvent.PointerCoords[count];
++        for (int i = 0; i < count; i++) {
++            final int id = (count == 2) ? i : singleSlot;
++            props[i] = new MotionEvent.PointerProperties();
++            props[i].id = id;
++            props[i].toolType = MotionEvent.TOOL_TYPE_FINGER;
++            coords[i] = new MotionEvent.PointerCoords();
++            coords[i].x = xs[id];
++            coords[i].y = ys[id];
++            coords[i].pressure = 1.0f;
++            coords[i].size = 1.0f;
++        }
++        final MotionEvent me = MotionEvent.obtain(
++                mNubiaTriggerDownTime, now, action, count, props, coords,
++                0, 0, 1.0f, 1.0f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0);
++        if (me != null) {
++            mInputManager.injectInputEvent(me, InputManager.INJECT_INPUT_EVENT_MODE_ASYNC);
++            me.recycle();
++        }
++        return true;
++    }
++
+     /** {@inheritDoc} */
+     @Override
+     public int interceptKeyBeforeQueueing(KeyEvent event, int policyFlags) {
+@@ -5076,6 +5168,12 @@ public class PhoneWindowManager implements WindowManagerPolicy {
+         }
+ 
+         final boolean interactive = (policyFlags & FLAG_INTERACTIVE) != 0;
++
++        if (interactive && (keyCode == KeyEvent.KEYCODE_F7 || keyCode == KeyEvent.KEYCODE_F8)) {
++            if (handleNubiaTriggerKey(keyCode, down, event.getRepeatCount())) {
++                return 0;
++            }
++        }
+         final boolean canceled = event.isCanceled();
+         final int displayId = event.getDisplayId();
+         final boolean isInjected = (policyFlags & WindowManagerPolicy.FLAG_INJECTED) != 0;
+diff --git a/core/java/com/zte/feature/Feature.java b/core/java/com/zte/feature/Feature.java
+new file mode 100755
+index 000000000..bfef75528
+--- /dev/null
++++ b/core/java/com/zte/feature/Feature.java
+@@ -0,0 +1,71 @@
++/*
++ * SPDX-FileCopyrightText: The LineageOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.zte.feature;
++
++import android.os.SystemProperties;
++import android.text.TextUtils;
++
++import java.util.Locale;
++
++/**
++ * Minimal stand-in for the ZTE framework feature switch (com.zte.feature.Feature in the stock
++ * NX789J framework.jar). nubia apps such as the stock camera look it up by reflection, with keys
++ * that are the feature property names ("ro.vendor.feature.camera_under_screen_sensor") or short
++ * ZTE names ("ZTE_FEATURE_..."). Stock serves them from a cache filled by system_server; here they
++ * are read straight from the properties the stock vendor/odm images already set. Without the
++ * class every feature reads as off - for the camera that means, among others, no under-display
++ * camera mask.
++ *
++ * @hide
++ */
++public final class Feature {
++    private static final String PREFIX = "ro.vendor.feature.";
++
++    private Feature() {}
++
++    private static String lookup(String key) {
++        if (TextUtils.isEmpty(key)) return "";
++        String k = key.toLowerCase(Locale.ENGLISH);
++        String v = SystemProperties.get(k, "");
++        if (v.isEmpty() && !k.startsWith(PREFIX)) v = SystemProperties.get(PREFIX + k, "");
++        return v;
++    }
++
++    public static String get(String key) {
++        return lookup(key);
++    }
++
++    public static String get(String key, String def) {
++        String v = lookup(key);
++        return v.isEmpty() ? def : v;
++    }
++
++    public static boolean getBoolean(String key, boolean def) {
++        String v = lookup(key);
++        if (v.isEmpty()) return def;
++        if ("1".equals(v) || "true".equalsIgnoreCase(v) || "y".equalsIgnoreCase(v)
++                || "yes".equalsIgnoreCase(v) || "on".equalsIgnoreCase(v)) return true;
++        if ("0".equals(v) || "false".equalsIgnoreCase(v) || "n".equalsIgnoreCase(v)
++                || "no".equalsIgnoreCase(v) || "off".equalsIgnoreCase(v)) return false;
++        return def;
++    }
++
++    public static int getInt(String key, int def) {
++        try {
++            return Integer.decode(lookup(key));
++        } catch (NumberFormatException e) {
++            return def;
++        }
++    }
++
++    public static long getLong(String key, long def) {
++        try {
++            return Long.decode(lookup(key));
++        } catch (NumberFormatException e) {
++            return def;
++        }
++    }
++}
+diff --git a/media/java/android/media/audiofx/DtsAudio.java b/media/java/android/media/audiofx/DtsAudio.java
+new file mode 100755
+index 000000000..1d6c254f6
+--- /dev/null
++++ b/media/java/android/media/audiofx/DtsAudio.java
+@@ -0,0 +1,187 @@
++/*
++ * SPDX-FileCopyrightText: The LineageOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package android.media.audiofx;
++
++import android.app.ActivityThread;
++import android.app.Application;
++import android.media.AudioDeviceCallback;
++import android.media.AudioDeviceInfo;
++import android.media.AudioManager;
++import android.os.Handler;
++import android.os.Looper;
++import android.util.Log;
++
++import java.util.UUID;
++
++/**
++ * Thin AudioEffect wrapper used by the nubia/ZTE DTS:X Ultra app (com.dts.dtsxultra), which
++ * looks this class up by reflection. Same shape as the class in the stock NX789J framework:
++ * it only exposes the AudioEffect constructor and raw parameter calls.
++ *
++ * @hide
++ */
++public class DtsAudio extends AudioEffect {
++    private static final String TAG = DtsAudio.class.getSimpleName();
++
++    // The app asks for audio session -22, which only nubia's modified AudioFlinger accepts (its
++    // DTS hook runs in the mixer). AOSP AudioFlinger rejects it ("invalid sessionId"), so map it
++    // to the global output mix, where the vendor "DTS Audio" effect (libdtsaudioaidl) runs.
++    private static final int NUBIA_DTS_SESSION = -22;
++    private static final int OUTPUT_MIX_SESSION = 0;
++
++    // the app's context may not exist yet when the effect is created early in its start
++    private static final int SETUP_TRIES = 30;
++    private static final long SETUP_RETRY_MS = 1000;
++
++    private final Handler mHandler = new Handler(Looper.getMainLooper());
++    private AudioManager mAudioManager;
++    private AudioDeviceCallback mDeviceCallback;
++    private boolean mReleased;
++
++    public DtsAudio(UUID type, UUID uuid, int priority, int audioSession) {
++        super(type, uuid, priority,
++                audioSession == NUBIA_DTS_SESSION ? OUTPUT_MIX_SESSION
++                        : audioSession);
++        if (audioSession == NUBIA_DTS_SESSION) {
++            startRouteTracking(SETUP_TRIES);
++        }
++    }
++
++    /**
++     * nubia's AudioFlinger runs its session -22 hook by itself and only for the routes DTS is
++     * tuned for; the app never calls setEnabled(), it only switches DTS with its own parameter.
++     * On the output mix the effect must be enabled or AudioFlinger never feeds it audio (quiet
++     * speakers), but the global music effect follows music to every output, and its speaker
++     * tuning ruins headphones (no bass, thin): Bluetooth, and wired and USB as well (3.5 mm
++     * headphones sounded far thinner than without DTS). The app marks Bluetooth as a route DTS
++     * must not process (disable_route_bluetooth) but cannot see the route on this ROM. So:
++     * enabled only while no external audio output is connected, i.e. only for the speaker.
++     *
++     * Until the route is known the effect is enabled (the speaker case). Any failure is logged
++     * and leaves DTS as it is: a silent failure here once left DTS on for headphones.
++     */
++    private void startRouteTracking(int triesLeft) {
++        if (mReleased) return;
++        try {
++            Application app = ActivityThread.currentApplication();
++            mAudioManager = app != null ? app.getSystemService(AudioManager.class) : null;
++            if (mAudioManager == null) {
++                if (triesLeft == SETUP_TRIES) {
++                    enable(true, "route not known yet");
++                }
++                if (triesLeft > 1) {
++                    mHandler.postDelayed(() -> startRouteTracking(triesLeft - 1), SETUP_RETRY_MS);
++                } else {
++                    Log.w(TAG, "no AudioManager; DTS stays enabled on every route");
++                }
++                return;
++            }
++            mDeviceCallback = new AudioDeviceCallback() {
++                @Override
++                public void onAudioDevicesAdded(AudioDeviceInfo[] added) {
++                    updateEnabled();
++                }
++
++                @Override
++                public void onAudioDevicesRemoved(AudioDeviceInfo[] removed) {
++                    updateEnabled();
++                }
++            };
++            // the callback fires once at registration with the devices already connected
++            mAudioManager.registerAudioDeviceCallback(mDeviceCallback, mHandler);
++            updateEnabled();
++        } catch (RuntimeException e) {
++            Log.w(TAG, "route tracking failed; DTS stays as it is", e);
++        }
++    }
++
++    /** Outputs music moves to when they connect, which DTS's speaker tuning must not process. */
++    private static boolean isExternalOutput(int type) {
++        switch (type) {
++            case AudioDeviceInfo.TYPE_BLUETOOTH_A2DP:
++            case AudioDeviceInfo.TYPE_BLUETOOTH_SCO:
++            case AudioDeviceInfo.TYPE_BLE_HEADSET:
++            case AudioDeviceInfo.TYPE_BLE_SPEAKER:
++            case AudioDeviceInfo.TYPE_BLE_BROADCAST:
++            case AudioDeviceInfo.TYPE_HEARING_AID:
++            case AudioDeviceInfo.TYPE_WIRED_HEADSET:
++            case AudioDeviceInfo.TYPE_WIRED_HEADPHONES:
++            case AudioDeviceInfo.TYPE_LINE_ANALOG:
++            case AudioDeviceInfo.TYPE_LINE_DIGITAL:
++            case AudioDeviceInfo.TYPE_AUX_LINE:
++            case AudioDeviceInfo.TYPE_USB_HEADSET:
++            case AudioDeviceInfo.TYPE_USB_DEVICE:
++            case AudioDeviceInfo.TYPE_USB_ACCESSORY:
++            case AudioDeviceInfo.TYPE_HDMI:
++            case AudioDeviceInfo.TYPE_HDMI_ARC:
++            case AudioDeviceInfo.TYPE_HDMI_EARC:
++            case AudioDeviceInfo.TYPE_DOCK:
++            case AudioDeviceInfo.TYPE_DOCK_ANALOG:
++                return true;
++            default:
++                return false;
++        }
++    }
++
++    private void updateEnabled() {
++        if (mAudioManager == null || mReleased) return;
++        try {
++            AudioDeviceInfo external = null;
++            for (AudioDeviceInfo d : mAudioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
++                if (isExternalOutput(d.getType())) {
++                    external = d;
++                    break;
++                }
++            }
++            enable(external == null, external == null ? "speaker only"
++                    : "external audio output connected (type " + external.getType() + ")");
++        } catch (RuntimeException e) {
++            Log.w(TAG, "route check failed; DTS stays as it is", e);
++        }
++    }
++
++    private void enable(boolean on, String why) {
++        try {
++            if (hasControl() && getEnabled() != on) {
++                super.setEnabled(on);
++                Log.i(TAG, why + ": DTS " + (on ? "on" : "off"));
++            }
++        } catch (IllegalStateException e) {
++            // released meanwhile
++        }
++    }
++
++    @Override
++    public void release() {
++        mReleased = true;
++        mHandler.removeCallbacksAndMessages(null);
++        if (mAudioManager != null && mDeviceCallback != null) {
++            mAudioManager.unregisterAudioDeviceCallback(mDeviceCallback);
++            mDeviceCallback = null;
++        }
++        super.release();
++    }
++
++    @Override
++    public int setEnabled(boolean enabled) {
++        return super.setEnabled(enabled);
++    }
++
++    @Override
++    public boolean getEnabled() {
++        return super.getEnabled();
++    }
++
++    @Override
++    public int setParameter(byte[] param, byte[] value) {
++        return super.setParameter(param, value);
++    }
++
++    @Override
++    public int getParameter(byte[] param, byte[] value) {
++        return super.getParameter(param, value);
++    }
++}
